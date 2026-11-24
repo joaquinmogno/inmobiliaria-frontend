@@ -5,6 +5,14 @@ import type { CuentaBancaria } from './cuentas-bancarias.service';
 
 export type CuentaCaja = 'CAJA' | 'BANCO';
 
+export interface PersonalMovementCopy {
+    id: number;
+    ambito: 'TEODORO' | 'DANIEL';
+    fecha: string;
+    detalle: string;
+    anuladoEn: string | null;
+}
+
 export interface AdjuntoMovimientoCaja {
     id: number;
     rutaArchivo: string;
@@ -38,6 +46,7 @@ export interface MovimientoCaja {
     reversionDeId?: number | null;
     reversion?: { id: number; fechaCreacion: string } | null;
     adjuntos?: AdjuntoMovimientoCaja[];
+    copiasPersonales?: PersonalMovementCopy[];
     creadoPor?: { id: number; nombreCompleto: string };
     anuladoPor?: { id: number; nombreCompleto: string } | null;
     contrato?: {
@@ -137,6 +146,8 @@ export interface CierreCaja {
 }
 
 export const cajachicaService = {
+    duplicar: (movimientoId: number, destino: 'TEODORO' | 'DANIEL') =>
+        api.post<{ copia: PersonalMovementCopy; creada: boolean }>(`/cajachica/${movimientoId}/duplicar/${destino.toLowerCase()}`, {}),
     getAll: async (page: number = 1, limit: number = 50, tipo?: string, cuenta?: string, search?: string, mes?: number, anio?: number, estado?: 'REVERSIONES') => {
         const params: any = { page, limit };
         if (tipo) params.tipo = tipo;

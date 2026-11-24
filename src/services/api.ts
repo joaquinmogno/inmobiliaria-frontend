@@ -67,7 +67,7 @@ const getCookie = (name: string) => {
 };
 
 function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    if ((endpoint === '/pagos' && options.method === 'POST') || (/^\/liquidaciones\/\d+\/pagar-propietario$/.test(endpoint) && options.method === 'PATCH')) {
+    if ((options.method === 'POST' && /^\/liquidaciones\/(?:contrato\/\d+\/anticipos|anticipos\/\d+\/anular|\d+\/cobros-propietario(?:\/\d+\/anular)?)$/.test(endpoint)) || (endpoint === '/pagos' && options.method === 'POST') || (/^\/liquidaciones\/\d+\/pagar-propietario$/.test(endpoint) && options.method === 'PATCH')) {
         return withFinancialRetry(endpoint, String(options.body), (key, body) => {
             const headers = new Headers(options.headers);
             headers.set('Idempotency-Key', key);

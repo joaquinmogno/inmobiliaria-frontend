@@ -52,6 +52,7 @@ const hasTenantCollectionPending = (liquidation: Liquidacion) => ['PENDIENTE', '
 const hasOwnerPaymentPending = (liquidation: Liquidacion) => ['PENDIENTE', 'PARCIAL'].includes(liquidation.estadoPagoPropietario);
 const nextAction = (liquidation: Liquidacion) => liquidation.estado === 'BORRADOR' ? 'Revisar borrador'
   : liquidation.estado === 'CONFIRMADA' && hasTenantCollectionPending(liquidation) ? 'Registrar cobro'
+    : liquidation.estado === 'CONFIRMADA' && getCurrencySummaries(liquidation).some(s => (s.saldoACobrarPropietario || 0) > 0) ? 'Cobrar al propietario'
     : liquidation.estado === 'CONFIRMADA' && hasOwnerPaymentPending(liquidation) ? `Pagar a ${liquidation.propietarioNombre || liquidation.contrato?.propietarios.find(owner => owner.esPrincipal)?.persona.nombreCompleto || 'propietario'}`
       : 'Ver comprobantes';
 
@@ -64,6 +65,7 @@ function OperationalBalanceChips({ liquidation }: { liquidation: Liquidacion }) 
     { label: 'Adelanto a recuperar', field: 'capitalPropioExpuesto', tone: summaries.some(summary => summary.capitalPropioExpuesto > 0) ? 'border-rose-200 bg-rose-50 text-rose-950' : 'border-gray-200 bg-gray-50 text-gray-700' }
   ] as const;
   return <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    {summaries.some(summary => (summary.saldoACobrarPropietario || 0) > 0) && <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-900"><p className="text-[10px] font-semibold uppercase">A cobrar al propietario</p><CurrencyAmounts amounts={summaries.filter(s => (s.saldoACobrarPropietario || 0) > 0).map(s => ({ moneda: s.moneda, monto: s.saldoACobrarPropietario || 0 }))} /></div>}
     {chips.map(chip => <div key={chip.label} className={`min-w-0 break-words rounded-lg border px-3 py-2 ${chip.tone}`}>
       <p className="text-[10px] font-semibold uppercase leading-3 tracking-wide">{chip.label}</p>
       <p className="mt-1 text-xs font-semibold"><CurrencyAmounts amounts={summaries.map(summary => ({ moneda: summary.moneda, monto: summary[chip.field] }))} /></p>

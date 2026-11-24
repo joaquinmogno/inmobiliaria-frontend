@@ -240,6 +240,7 @@ export default function RescisionContrato() {
                     {preview.declaracion.pendientesManuales.length === 0 ? <p className="text-sm">Sin conceptos adicionales.</p> : preview.declaracion.pendientesManuales.map((item, index) => <p key={index} className="text-sm">{item.tipo} · {item.concepto} · {item.responsable}: {formatCurrency(Number(item.importe), contrato.moneda)}</p>)}
                     <h3 className="mt-4 font-bold">Saldos registrados por la app al emitir</h3>
                     {preview.saldosRegistrados.cobrosPendientesInquilino.map(item => <p key={`c${item.liquidacionId}`} className="text-sm">Cobro liquidación #{item.liquidacionId}: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
+                    {preview.saldosRegistrados.cobrosPendientesPropietario?.map(item => <p key={`cp${item.liquidacionId}-${item.moneda}`} className="text-sm">A cobrar al propietario, liquidación #{item.liquidacionId}: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
                     {preview.saldosRegistrados.pagosPendientesPropietario.map(item => <p key={`p${item.liquidacionId}`} className="text-sm">Pago al propietario liquidación #{item.liquidacionId}: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
                     <p className="text-sm">Cuotas pendientes: {preview.saldosRegistrados.cuotasPendientes}</p>
                     {preview.saldosRegistrados.saldosAFavorInquilino.map(item => <p key={item.creditoId} className="text-sm">Crédito a favor del inquilino #{item.creditoId}: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
@@ -257,10 +258,11 @@ export default function RescisionContrato() {
                     <h2 className="font-bold text-gray-900">Saldos registrados por la app</h2><p className="mt-1 text-xs text-gray-600">Se actualizan con cobros y pagos reales durante el cierre financiero, incluso después de entregar las llaves. El acta definitiva conserva la foto de su fecha de emisión.</p>
                     <div className="mt-3 space-y-2 text-sm">
                         {saldosRegistrados.cobrosPendientesInquilino.map(item => <p key={`c${item.liquidacionId}`} className="rounded-lg bg-amber-50 p-2">Inquilino · <Link className="underline" to={`/liquidaciones/${item.liquidacionId}`}>Liquidación {formatMonthYear(item.periodo)}</Link>: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
+                        {saldosRegistrados.cobrosPendientesPropietario?.map(item => <p key={`cp${item.liquidacionId}-${item.moneda}`} className="rounded-lg bg-amber-50 p-2">A cobrar al propietario · <Link className="underline" to={`/liquidaciones/${item.liquidacionId}`}>Liquidación {formatMonthYear(item.periodo)}</Link>: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
                         {saldosRegistrados.pagosPendientesPropietario.map(item => <p key={`p${item.liquidacionId}`} className="rounded-lg bg-blue-50 p-2">Propietario · <Link className="underline" to={`/liquidaciones/${item.liquidacionId}`}>Liquidación {formatMonthYear(item.periodo)}</Link>: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
                         <p>Cuotas pendientes: {saldosRegistrados.cuotasPendientes}</p>
                         {saldosRegistrados.saldosAFavorInquilino.map(item => <p key={item.creditoId}>Crédito a favor del inquilino #{item.creditoId}: {formatCurrency(Number(item.saldo), item.moneda)}</p>)}
-                        {!saldosRegistrados.cobrosPendientesInquilino.length && !saldosRegistrados.pagosPendientesPropietario.length && !saldosRegistrados.saldosAFavorInquilino.length && !saldosRegistrados.cuotasPendientes && <p>Sin saldos registrados pendientes.</p>}
+                        {!saldosRegistrados.cobrosPendientesInquilino.length && !saldosRegistrados.cobrosPendientesPropietario?.length && !saldosRegistrados.pagosPendientesPropietario.length && !saldosRegistrados.saldosAFavorInquilino.length && !saldosRegistrados.cuotasPendientes && <p>Sin saldos registrados pendientes.</p>}
                     </div>
                 </section>
                 {latestAct && <section className={section}>

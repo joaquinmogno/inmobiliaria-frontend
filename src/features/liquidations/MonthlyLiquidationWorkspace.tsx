@@ -76,7 +76,7 @@ export default function MonthlyLiquidationWorkspace() {
     { label: 'Pendientes de liquidar', value: summary.pendientesGenerar, filter: 'PENDIENTE_LIQUIDAR' },
     { label: 'Borradores', value: summary.borradores, filter: 'BORRADOR' },
     { label: 'Pendientes de cobro', value: summary.pendientesCobro, filter: 'PENDIENTE_COBRO' },
-    { label: 'Pendientes de pago al propietario', value: summary.pendientesPagoPropietario, filter: 'PENDIENTE_PAGO_PROPIETARIO' }
+    { label: 'Pendientes con propietario', value: summary.pendientesPagoPropietario, filter: 'PENDIENTE_PAGO_PROPIETARIO' }
   ] : [];
   const open = (row: LiquidationPreparationRow) => navigate(`/liquidaciones/contrato/${row.contratoId}?periodo=${workspace.period}`);
 
@@ -100,10 +100,13 @@ export default function MonthlyLiquidationWorkspace() {
         <div className="divide-y divide-gray-100">
           {rows.map(row => {
             const status = stateOf(row);
+            const ownerOwes = row.resumenMonedas?.some(item => (item.saldoACobrarPropietario || 0) > 0);
+            const prepaid = row.resumenMonedas?.some(item => (item.alquilerAnticipado || 0) > 0);
+            const needsAttention = row.moraHoy || ['PENDIENTE_LIQUIDAR', 'BORRADOR', 'PENDIENTE_COBRO', 'EN_MORA', 'PENDIENTE_PAGO_PROPIETARIO', 'REQUIERE_REVISION'].includes(status);
             const address = [row.propiedad.direccion, row.propiedad.piso && `Piso ${row.propiedad.piso}`, row.propiedad.departamento && `Depto. ${row.propiedad.departamento}`].filter(Boolean).join(' · ');
-            return <button key={row.contratoId} type="button" onClick={() => open(row)} className="grid w-full gap-3 p-3 text-left transition-colors hover:bg-slate-50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+            return <button key={row.contratoId} type="button" onClick={() => open(row)} className={`grid w-full gap-3 border-l-4 p-3 text-left transition-colors sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start ${needsAttention ? 'border-l-red-500 bg-red-100/70 hover:bg-red-100' : 'border-l-transparent hover:bg-slate-50'}`}>
               <span className="min-w-0"><span className="block break-words font-semibold text-gray-950">{address}</span><span className="mt-1 block text-sm text-gray-700">{row.inquilino?.nombreCompleto || 'Inquilino sin definir'} · {row.propietario?.nombreCompleto || 'Propietario sin definir'}</span></span>
-              <span className="min-w-0"><span className={`ui-status ${tone[status]}`}>{labels[status]}</span><LiquidationStates documentState={row.estadoLiquidacion} tenantState={row.estadoCobroInquilino} ownerState={row.estadoPagoPropietario} closedAt={row.fechaLiquidacion} closedById={row.cerradoPorId} className="mt-2 flex-col" />{row.moraHoy && status !== 'EN_MORA' && <span className="mt-1 block text-xs font-bold text-red-800">Tiene otra liquidación vencida al día de hoy</span>}{row.motivos[0] && status === 'REQUIERE_REVISION' && <span className="mt-1 block text-xs text-orange-900">{row.motivos[0]}</span>}{row.vencida && <span className="mt-1 block text-xs font-bold text-red-800">Vence {formatDate(row.fechaVencimiento)}</span>}</span>
+              <span className="min-w-0"><span className={`ui-status ${tone[status]}`}>{status === 'PENDIENTE_PAGO_PROPIETARIO' && ownerOwes ? 'Pendiente de cobro al propietario' : labels[status]}</span><LiquidationStates ownerAccount={prepaid} documentState={row.estadoLiquidacion} tenantState={row.estadoCobroInquilino} ownerState={row.estadoPagoPropietario} closedAt={row.fechaLiquidacion} closedById={row.cerradoPorId} className="mt-2 flex-col" />{row.moraHoy && status !== 'EN_MORA' && <span className="mt-1 block text-xs font-bold text-red-800">Tiene otra liquidación vencida al día de hoy</span>}{row.motivos[0] && status === 'REQUIERE_REVISION' && <span className="mt-1 block text-xs text-orange-900">{row.motivos[0]}</span>}{row.vencida && <span className="mt-1 block text-xs font-bold text-red-800">Vence {formatDate(row.fechaVencimiento)}</span>}</span>
               <span className="min-w-0 space-y-1 tabular-nums sm:col-span-2 xl:col-span-1 sm:text-right">
                 {row.resumenMonedas?.length ? <>
                   <span className="block text-xs text-gray-600">Total documentado</span>
@@ -111,6 +114,8 @@ export default function MonthlyLiquidationWorkspace() {
                   <span className="block text-xs text-gray-700">Cobrado <CurrencyAmounts amounts={row.resumenMonedas.map(item => ({ moneda: item.moneda, monto: item.cobradoInquilino }))} /></span>
                   {row.resumenMonedas.some(item => item.creditoAplicadoInquilino > 0) && <span className="block text-xs text-gray-700">Crédito aplicado <CurrencyAmounts amounts={row.resumenMonedas.filter(item => item.creditoAplicadoInquilino > 0).map(item => ({ moneda: item.moneda, monto: item.creditoAplicadoInquilino }))} /></span>}
                   <span className="block text-xs text-gray-700">Saldo inquilino <CurrencyAmounts amounts={row.resumenMonedas.map(item => ({ moneda: item.moneda, monto: item.saldoInquilino }))} /></span>
+                  {prepaid && <span className="block text-xs text-emerald-800">Alquiler anticipado <CurrencyAmounts amounts={row.resumenMonedas.filter(item => (item.alquilerAnticipado || 0) > 0).map(item => ({ moneda: item.moneda, monto: item.alquilerAnticipado || 0 }))} /></span>}
+                  {ownerOwes && <span className="block text-xs font-bold text-indigo-800">A cobrar al propietario <CurrencyAmounts amounts={row.resumenMonedas.filter(item => (item.saldoACobrarPropietario || 0) > 0).map(item => ({ moneda: item.moneda, monto: item.saldoACobrarPropietario || 0 }))} /></span>}
                   <span className="block text-xs text-gray-700">Saldo propietario <CurrencyAmounts amounts={row.resumenMonedas.map(item => ({ moneda: item.moneda, monto: item.saldoPropietario }))} /></span>
                 </> : <><span className="block font-bold text-gray-950">{formatCurrency(Number(row.totalLiquidacion ?? row.montoAlquiler), row.moneda)}</span>{Number(row.pendiente) > 0 && <span className="block text-xs text-gray-700">Saldo {formatCurrency(Number(row.pendiente), row.moneda)}</span>}</>}
                 <span className="block text-sm font-bold text-indigo-700">Abrir propiedad →</span>

@@ -1,4 +1,5 @@
 import CreditCardSelector from '../components/CreditCardSelector';
+import CashPersonalCopy from '../components/CashPersonalCopy';
 import CreditCardsModal from '../components/CreditCardsModal';
 import { useCreditCards } from '../hooks/useCreditCards';
 import { cardLabel, OUTGOING_PAYMENT_METHOD_OPTIONS } from '../services/credit-cards.service';
@@ -9,7 +10,7 @@ import LoadingState from '../components/LoadingState';
 import MovementReceiptModal from '../components/MovementReceiptModal';
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { cajachicaService, type MovimientoCaja, type CajaChicaSummary, type CierreCaja, type CuentaCaja } from "../services/cajachica.service";
+import { cajachicaService, type MovimientoCaja, type CajaChicaSummary, type CierreCaja, type CuentaCaja, type PersonalMovementCopy } from "../services/cajachica.service";
 import NumericInput from "../components/NumericInput";
 import { useAuth } from "../context/AuthContext";
 import { hasPermission } from "../utils/permissions";
@@ -70,6 +71,9 @@ export default function CajaChica() {
     const [searchParams, setSearchParams] = useSearchParams();
     const urlPeriod = parsePeriod(searchParams.get('periodo'));
     const [movimientos, setMovimientos] = useState<MovimientoCaja[]>([]);
+    const copiedMovement = (movementId: number, copy: PersonalMovementCopy) => setMovimientos(current => current.map(movement =>
+        movement.id === movementId ? { ...movement, copiasPersonales: [...(movement.copiasPersonales || []).filter(item => item.ambito !== copy.ambito), copy] } : movement
+    ));
     const [meta, setMeta] = useState<CajaChicaSummary | null>(null);
     const [total, setTotal] = useState(0);
     const [totalPages, setTotalPages] = useState(1);
@@ -606,6 +610,7 @@ export default function CajaChica() {
                                     </span>
                                     <span className="text-xs font-medium text-content-muted">{mov.creadoPor?.nombreCompleto || 'Sistema'}</span>
                                 </div>
+                                <CashPersonalCopy movement={mov} copied={copy => copiedMovement(mov.id, copy)} />
                                 {mov.transferenciaInternaId && <p className="mt-2 text-xs font-bold text-indigo-700">Transferencia interna #{mov.transferenciaInternaId}</p>}
                                 {!mov.transferenciaInternaId && !mov.reversionDeId && <button type="button" onClick={() => setReceiptMovement(mov.id)} className="mt-3 inline-flex min-h-[var(--ui-control-height)] w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 px-3 py-2 text-sm font-bold text-indigo-800 hover:bg-indigo-50"><DocumentTextIcon className="h-4 w-4" aria-hidden="true" /> Recibo PDF</button>}
                                 {((mov.adjuntos?.length || 0) > 0 || (canCreate && !mov.anuladoEn)) && (
@@ -680,6 +685,7 @@ export default function CajaChica() {
                                         {mov.creadoPor?.nombreCompleto || 'Sistema'}
                                     </td>
                                     <td className={`sticky right-0 z-10 px-6 py-4 text-right shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.65)] ${mov.anuladoEn ? "bg-gray-50" : "bg-white"}`}>
+                                        <CashPersonalCopy movement={mov} copied={copy => copiedMovement(mov.id, copy)} />
                                         {!mov.transferenciaInternaId && !mov.reversionDeId && <button type="button" onClick={() => setReceiptMovement(mov.id)} className="inline-flex min-h-[var(--ui-control-height)] items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-indigo-800 hover:bg-indigo-50"><DocumentTextIcon className="h-4 w-4" aria-hidden="true" /> Recibo PDF</button>}
                                         {((mov.adjuntos?.length || 0) > 0 || (canCreate && !mov.anuladoEn)) && (
                                             <button type="button" onClick={() => { setMovementForAttachments(mov); setPendingAttachments([]); }} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-50">

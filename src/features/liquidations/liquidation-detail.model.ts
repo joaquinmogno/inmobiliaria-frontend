@@ -26,11 +26,11 @@ export const getTenantCreditAppliedTotal = (liquidacion: Liquidacion) =>
     liquidacion.aplicacionesCredito?.reduce((total, application) => total + Number(application.monto), 0) || 0;
 
 export const getTenantRemainingBalance = (liquidacion: Liquidacion) =>
-    Math.max(0, Number(liquidacion.netoACobrar) - getTenantPaidTotal(liquidacion) - getTenantCreditAppliedTotal(liquidacion));
+    Math.max(0, Number(liquidacion.netoACobrar) - Number(liquidacion.montoAlquilerAnticipado || 0) - getTenantPaidTotal(liquidacion) - getTenantCreditAppliedTotal(liquidacion));
 
 export const getOwnerNetAmount = (liquidacion: Liquidacion) => {
     if (liquidacion.montoPropietario !== undefined && liquidacion.montoPropietario !== null) {
-        return Number(liquidacion.montoPropietario);
+        return Math.max(0, Number(liquidacion.montoPropietario) - Number(liquidacion.montoAlquilerAnticipado || 0) + (Number(liquidacion.montoAlquilerAnticipado) > 0 ? Number(liquidacion.montoHonorarios) : 0));
     }
     const agencyMovements = liquidacion.movimientos
         ?.filter(movement => movement.esParaInmobiliaria)
@@ -40,7 +40,7 @@ export const getOwnerNetAmount = (liquidacion: Liquidacion) => {
 
 // El backend calcula los importes; todas las vistas comparten esta selección.
 export const getCurrencySummaries = (liquidacion: Liquidacion): NonNullable<Liquidacion['resumenMonedas']> => liquidacion.resumenMonedas?.length ? liquidacion.resumenMonedas.filter(summary =>
-        summary.moneda === liquidacion.moneda || summary.netoACobrar > 0 || summary.montoPropietario > 0 || summary.cobradoInquilino > 0 || summary.pagadoPropietario > 0
+        summary.moneda === liquidacion.moneda || (summary.saldoACobrarPropietario || 0) > 0 || (summary.cobradoPropietario || 0) > 0 || summary.netoACobrar > 0 || summary.montoPropietario > 0 || summary.cobradoInquilino > 0 || summary.pagadoPropietario > 0
     ) : [{
         moneda: liquidacion.moneda,
         totalIngresos: Number(liquidacion.totalIngresos || 0),

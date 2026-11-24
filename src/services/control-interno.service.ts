@@ -11,6 +11,8 @@ export interface InternalAttachment {
 }
 export interface InternalMovement {
     id: number;
+    movimientoCajaOrigenId?: number | null;
+    movimientoCajaOrigen?: { id: number; fecha: string; concepto: string; anuladoEn: string | null; reversion: { id: number } | null } | null;
     version: number;
     fecha: string;
     tipo: 'INGRESO' | 'GASTO';

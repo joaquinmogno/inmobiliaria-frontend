@@ -20,6 +20,8 @@ export interface AccruedFinancialMetrics {
     creditoAplicadoInquilinos: number;
     pagadoPropietarios: number;
     saldoPendientePropietarios: number;
+    saldoACobrarPropietarios?: number;
+    alquilerAnticipadoAplicado?: number;
 }
 
 export interface CashFinancialMetrics {

@@ -247,7 +247,7 @@ export const useLiquidationDetailController = (id?: string) => {
     };
 
     return {
-        liquidacion, isLoading, isLoadingAudit, deudaResumen,
+        loadLiquidation, liquidacion, isLoading, isLoadingAudit, deudaResumen,
         isMovimientoModalOpen, setIsMovimientoModalOpen,
         confirmError,
         movimientoAEliminar, setMovimientoAEliminar,

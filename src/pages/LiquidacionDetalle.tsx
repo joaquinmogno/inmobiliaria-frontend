@@ -1,3 +1,5 @@
+import RentPrepaymentPanel from '../features/liquidations/RentPrepaymentPanel';
+import OwnerCollections from '../features/liquidations/OwnerCollections';
 import { installmentOutstanding } from '../utils/installments';
 import CurrencyAmounts from '../components/CurrencyAmounts';
 import LoadingState from '../components/LoadingState';
@@ -76,7 +78,7 @@ export default function LiquidacionDetalle() {
     const [termsMode, setTermsMode] = useState<'ALQUILER' | 'HONORARIOS' | null>(null);
     const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
     const {
-        liquidacion, isLoading, isLoadingAudit, deudaResumen,
+        loadLiquidation, liquidacion, isLoading, isLoadingAudit, deudaResumen,
         isMovimientoModalOpen, setIsMovimientoModalOpen,
         confirmError,
         movimientoAEliminar, setMovimientoAEliminar,
@@ -139,10 +141,10 @@ export default function LiquidacionDetalle() {
     const currencySummaries = getCurrencySummaries(liquidacion);
     const contractCurrencySummary = currencySummaries.find(summary => summary.moneda === liquidacion.moneda) || currencySummaries[0];
     const ownerPaid = contractCurrencySummary.pagadoPropietario;
-    const ownerTotal = contractCurrencySummary.montoPropietario;
+    const ownerTotal = contractCurrencySummary.importeAEntregarPropietario ?? contractCurrencySummary.montoPropietario;
     const ownerRemaining = Math.max(0, ownerTotal - ownerPaid);
     const tenantCollectionPending = ['PENDIENTE', 'PARCIAL'].includes(liquidacion.estadoCobroInquilino);
-    const ownerPaymentPending = ['PENDIENTE', 'PARCIAL'].includes(liquidacion.estadoPagoPropietario);
+    const ownerPaymentPending = currencySummaries.some(summary => summary.saldoPropietario > 0);
     const earlierPeriods = timeline?.periodos.filter(item => item.periodo < liquidacion.periodo && item.liquidacionId).reverse() || [];
     const finalMonth = Boolean(liquidacion.contrato?.fechaEntregaLlaves && liquidacion.contrato.fechaEntregaLlaves.slice(0, 7) === liquidacion.periodo.slice(0, 7));
     const rentUpdateDue = Boolean(!finalMonth && liquidacion.contrato?.requiereActualizacion
@@ -158,7 +160,7 @@ export default function LiquidacionDetalle() {
             ? 'La actualización del alquiler está pendiente: cargá el nuevo importe y guardalo para los próximos meses antes de confirmar.'
             : 'La actualización del alquiler está pendiente: necesitás que alguien con permiso de edición de contratos cargue el nuevo importe antes de confirmar.' : null,
         Number(liquidacion.netoACobrar) <= 0 ? 'El total a cobrar debe ser mayor que cero.' : null,
-        Number(liquidacion.montoPropietario) < 0 ? 'El total del propietario no puede ser negativo.' : null
+        !Number(liquidacion.montoAlquilerAnticipado) && Number(liquidacion.montoPropietario) < 0 ? 'El total del propietario no puede ser negativo.' : null
     ].filter((message): message is string => Boolean(message));
 
     // Los importes quedan congelados al confirmar; luego sólo avanza el flujo de cobro/pago.
@@ -246,6 +248,7 @@ export default function LiquidacionDetalle() {
             </div>
 
             <LiquidationSummary liquidacion={liquidacion} summaries={currencySummaries} canEdit={esEditable && canEditLiquidations} onEditRent={() => setTermsMode('ALQUILER')} onEditFees={() => setTermsMode('HONORARIOS')} />
+            <OwnerCollections liquidacion={liquidacion} onChanged={loadLiquidation} />
 
             <ContractInternalNote key={liquidacion.contratoId} note={liquidacion.notaInternaContrato} canEdit={canEditLiquidations} onSave={handleSaveInternalNote} />
 
@@ -387,6 +390,8 @@ export default function LiquidacionDetalle() {
                 </div>
             </section>
 
+            <RentPrepaymentPanel contractId={liquidacion.contratoId} moneda={liquidacion.moneda} montoMensual={Number(liquidacion.montoAlquilerBase)} periodo={liquidacion.periodo} onChanged={loadLiquidation} />
+
             {liquidacion.notaLiquidacion && <section aria-labelledby="liquidation-note-title" className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="liquidation-note-title" className="flex items-center gap-2 font-semibold text-indigo-950"><DocumentTextIcon className="h-5 w-5" />Aclaraciones</h2>
@@ -497,7 +502,7 @@ export default function LiquidacionDetalle() {
                             <div key={summary.moneda} className="rounded-2xl border border-orange-100 bg-white p-4">
                                 <p className="text-xs font-semibold uppercase tracking-wide text-orange-800">{summary.moneda} · pagos al propietario</p>
                                 <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                                    <div><dt className="text-xs font-bold text-gray-600">Neto a entregar</dt><dd className="mt-1 font-semibold text-gray-950">{formatCurrency(summary.montoPropietario, summary.moneda)}</dd></div>
+                                    <div><dt className="text-xs font-bold text-gray-600">Neto a entregar</dt><dd className="mt-1 font-semibold text-gray-950">{formatCurrency(summary.importeAEntregarPropietario ?? summary.montoPropietario, summary.moneda)}</dd></div>
                                     <div><dt className="text-xs font-bold text-gray-600">Entregado</dt><dd className="mt-1 font-semibold text-orange-700">{formatCurrency(summary.pagadoPropietario, summary.moneda)}</dd></div>
                                     <div><dt className="text-xs font-bold text-gray-600">Saldo</dt><dd className={`mt-1 font-semibold ${summary.saldoPropietario > 0 ? 'text-status-danger' : 'text-status-success'}`}>{formatCurrency(summary.saldoPropietario, summary.moneda)}</dd></div>
                                 </dl>
@@ -588,7 +593,7 @@ export default function LiquidacionDetalle() {
                     <div><dt className="text-xs font-bold text-gray-600">Fecha de emisión</dt><dd>{formatDateTime(liquidacion.fechaCreacion)}</dd></div>
                     <div><dt className="text-xs font-bold text-gray-600">Cobro acordado con inquilino</dt><dd>{liquidacion.contrato?.modalidadCobroInquilino || 'Sin acordar'}{liquidacion.contrato?.cuentaCobroAcordada && ` · ${liquidacion.contrato.cuentaCobroAcordada.banco} · ${liquidacion.contrato.cuentaCobroAcordada.nombre}`}</dd></div>
                     <div><dt className="text-xs font-bold text-gray-600">Pago acordado con propietario</dt><dd>{liquidacion.contrato?.modalidadPagoPropietario || 'Sin acordar'}{liquidacion.propietarioPago?.aliasBancario && ` · ${liquidacion.propietarioPago.aliasBancario}`}</dd></div>
-                    <div><dt className="text-xs font-bold text-gray-600">Retiene la inmobiliaria</dt><dd>{currencySummaries.map(summary => <span key={summary.moneda} className="block">{formatCurrency(summary.netoACobrar - summary.montoPropietario, summary.moneda)}</span>)}</dd></div>
+                    <div><dt className="text-xs font-bold text-gray-600">Honorarios y conceptos de la inmobiliaria</dt><dd>{currencySummaries.map(summary => <span key={summary.moneda} className="block">{formatCurrency(summary.netoACobrar - summary.montoPropietario, summary.moneda)}</span>)}</dd></div>
                 </dl>
                 {liquidacion.motivoCambioAlquiler && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><strong>{liquidacion.alquilerExcepcional ? 'Alquiler excepcional: ' : 'Actualización del alquiler: '}</strong>{liquidacion.motivoCambioAlquiler}</p>}
             </details>
@@ -633,7 +638,7 @@ export default function LiquidacionDetalle() {
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <h3 className="font-semibold text-gray-900">Versión {comprobante.version}</h3>
                                                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${tieneAjustes ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                                                    {comprobante.evento === 'NOTA_LIQUIDACION' ? 'Aclaración actualizada' : comprobante.evento === 'AJUSTE' ? `Corregida · ${comprobante.ajustes.length} ajuste${comprobante.ajustes.length === 1 ? '' : 's'}` : comprobante.evento === 'COBRO_INQUILINO' ? 'Cobro registrado' : comprobante.evento === 'PAGO_PROPIETARIO' ? 'Pago al propietario' : comprobante.evento === 'ANULACION_COBRO' ? 'Cobro anulado' : comprobante.evento === 'ANULACION_PAGO_PROPIETARIO' ? 'Entrega anulada' : 'Original confirmada'}
+                                                    {comprobante.evento === 'ALQUILER_ANTICIPADO' ? 'Alquiler cubierto por anticipo' : comprobante.evento === 'ANULACION_ANTICIPO' ? 'Anticipo anulado' : comprobante.evento === 'COBRO_PROPIETARIO' ? 'Cobro al propietario' : comprobante.evento === 'ANULACION_COBRO_PROPIETARIO' ? 'Cobro al propietario anulado' : comprobante.evento === 'NOTA_LIQUIDACION' ? 'Aclaración actualizada' : comprobante.evento === 'AJUSTE' ? `Corregida · ${comprobante.ajustes.length} ajuste${comprobante.ajustes.length === 1 ? '' : 's'}` : comprobante.evento === 'COBRO_INQUILINO' ? 'Cobro registrado' : comprobante.evento === 'PAGO_PROPIETARIO' ? 'Pago al propietario' : comprobante.evento === 'ANULACION_COBRO' ? 'Cobro anulado' : comprobante.evento === 'ANULACION_PAGO_PROPIETARIO' ? 'Entrega anulada' : 'Original confirmada'}
                                                 </span>
                                             </div>
                                             <p className="mt-1 text-xs text-content-muted">Emitida el {formatDateTime(comprobante.fechaEmision)} por {comprobante.creadoPor.nombreCompleto}</p>
@@ -643,10 +648,17 @@ export default function LiquidacionDetalle() {
                                             <button onClick={() => void liquidacionesService.downloadPdfPropietario(Number(id), comprobante.version).catch(error => toast.error(error instanceof Error ? error.message : 'No se pudo abrir el PDF'))} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">Propietario</button>
                                         </div>
                                     </div>
+                                    {comprobante.resumenAnticipo?.length ? <div className="mt-3 space-y-2 text-sm">
+                                        <p className="font-semibold text-emerald-800">Alquiler anticipado aplicado: <CurrencyAmounts amounts={comprobante.resumenAnticipo.filter(s => (s.alquilerAnticipado || 0) > 0).map(s => ({ moneda: s.moneda, monto: s.alquilerAnticipado || 0 }))} /></p>
+                                        <p>Saldo del inquilino: <CurrencyAmounts amounts={comprobante.resumenAnticipo.map(s => ({ moneda: s.moneda, monto: s.saldoInquilino }))} /></p>
+                                        <p>A entregar al propietario: <CurrencyAmounts amounts={comprobante.resumenAnticipo.map(s => ({ moneda: s.moneda, monto: s.saldoPropietario }))} /></p>
+                                        <p>A cobrar al propietario: <CurrencyAmounts amounts={comprobante.resumenAnticipo.map(s => ({ moneda: s.moneda, monto: s.saldoACobrarPropietario || 0 }))} /></p>
+                                    </div> : (
                                     <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                                         <p className="rounded-lg bg-gray-50 px-3 py-2 text-gray-700">Inquilino: <span className="font-bold"><CurrencyAmounts amounts={voucherAmounts.map(amount => ({ moneda: amount.moneda, monto: amount.importeOriginal }))} /></span>{tieneAjustes && <> → <span className="font-bold text-indigo-700"><CurrencyAmounts amounts={voucherAmounts.map(amount => ({ moneda: amount.moneda, monto: amount.importeCorregido }))} /></span></>}</p>
                                         <p className="rounded-lg bg-gray-50 px-3 py-2 text-gray-700">Propietario: <span className="font-bold"><CurrencyAmounts amounts={voucherAmounts.map(amount => ({ moneda: amount.moneda, monto: amount.importePropietarioOriginal }))} /></span>{tieneAjustes && <> → <span className="font-bold text-indigo-700"><CurrencyAmounts amounts={voucherAmounts.map(amount => ({ moneda: amount.moneda, monto: amount.importePropietarioCorregido }))} /></span></>}</p>
                                     </div>
+                                    )}
                                     {tieneAjustes && (
                                         <ul className="mt-3 space-y-2 border-t border-gray-100 pt-3">
                                             {comprobante.ajustes.map(ajuste => (

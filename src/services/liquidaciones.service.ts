@@ -1,3 +1,4 @@
+import type { RentPrepayment, OwnerCollection } from './rent-prepayment.service';
 import api, { openAuthenticatedPdf } from './api';
 import type { Contract } from './contracts.service';
 import type { Pago } from './pagos.service';
@@ -66,6 +67,9 @@ export interface MovimientoPagoPropietario {
 }
 
 export interface Liquidacion {
+    montoAlquilerAnticipado?: number;
+    anticipoAlquiler?: RentPrepayment | null;
+    cobrosPropietario?: OwnerCollection[];
     id: number;
     version: number;
     periodo: string;
@@ -118,6 +122,11 @@ export interface Liquidacion {
         pagadoPropietario: number;
         saldoPropietario: number;
         capitalPropioExpuesto: number;
+        alquilerAnticipado?: number;
+        importeAEntregarPropietario?: number;
+        honorariosACobrarPropietario?: number;
+        cobradoPropietario?: number;
+        saldoACobrarPropietario?: number;
     };
     resumenMonedas?: Array<{
         moneda: Moneda;
@@ -131,6 +140,11 @@ export interface Liquidacion {
         pagadoPropietario: number;
         saldoPropietario: number;
         capitalPropioExpuesto: number;
+        alquilerAnticipado?: number;
+        importeAEntregarPropietario?: number;
+        honorariosACobrarPropietario?: number;
+        cobradoPropietario?: number;
+        saldoACobrarPropietario?: number;
     }>;
     ajustes?: Array<{
         id: number;
@@ -166,7 +180,7 @@ export interface Liquidacion {
     comprobantes?: Array<{
         id: number;
         version: number;
-        evento?: 'CONFIRMACION' | 'AJUSTE' | 'COBRO_INQUILINO' | 'ANULACION_COBRO' | 'PAGO_PROPIETARIO' | 'ANULACION_PAGO_PROPIETARIO' | 'NOTA_LIQUIDACION';
+        evento?: 'CONFIRMACION' | 'AJUSTE' | 'COBRO_INQUILINO' | 'ANULACION_COBRO' | 'PAGO_PROPIETARIO' | 'ANULACION_PAGO_PROPIETARIO' | 'NOTA_LIQUIDACION' | 'ALQUILER_ANTICIPADO' | 'ANULACION_ANTICIPO' | 'COBRO_PROPIETARIO' | 'ANULACION_COBRO_PROPIETARIO';
         fechaEmision: string;
         creadoPor: { id: number; nombreCompleto: string };
         moneda: Moneda;
@@ -174,6 +188,7 @@ export interface Liquidacion {
         importeCorregido: number;
         importePropietarioOriginal: number;
         importePropietarioCorregido: number;
+        resumenAnticipo?: Liquidacion['resumenMonedas'];
         importesPorMoneda?: Array<{
             moneda: Moneda;
             importeOriginal: number;
@@ -285,6 +300,7 @@ export interface MonthlyLiquidationPreparation {
 
 export interface ContractLiquidationTimeline {
     contrato: {
+        montoAlquiler: number;
         id: number; version: number; estado: string; moneda: Moneda; fechaInicio: string; fechaFin: string; fechaEntregaLlaves: string | null;
         fechaProximaActualizacion: string | null; frecuenciaActualizacionMeses: number | null; requiereActualizacion: boolean; diaVencimiento: number;
         modalidadCobroInquilino: string | null; modalidadPagoPropietario: string | null;

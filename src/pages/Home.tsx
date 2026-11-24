@@ -228,7 +228,7 @@ export default function Home() {
           {[
             { label: 'Liquidaciones vencidas', value: kpis.operacion.alquileresVencidos, tone: 'text-red-800', action: () => navigate('/liquidaciones?view=HISTORIAL&vencidas=true') },
             { label: 'Liquidaciones con cobro pendiente', value: kpis.operacion.cobrosPendientes, tone: 'text-amber-800', action: () => navigate('/liquidaciones?view=HISTORIAL&soloDeuda=true') },
-            { label: 'Liquidaciones con pago pendiente', value: kpis.operacion.pagosPropietarioPendientes, tone: 'text-blue-800', action: () => navigate('/liquidaciones?view=HISTORIAL&pendientePropietario=true') },
+            { label: 'Liquidaciones pendientes con propietarios', value: kpis.operacion.pagosPropietarioPendientes, tone: 'text-blue-800', action: () => navigate('/liquidaciones?view=HISTORIAL&pendientePropietario=true') },
             { label: 'Contratos próximos a vencer', value: kpis.operacion.contratosPorVencer, tone: 'text-amber-800', action: () => navigate('/contratos?alerta=POR_VENCER') }
           ].map(item => {
             const hasPending = item.value > 0;
@@ -267,7 +267,9 @@ export default function Home() {
                         ['Facturado', accrued?.facturado ?? 0],
                         ['Pendiente de inquilinos', accrued?.saldoPendienteInquilinos ?? 0],
                         ['Importe de propietarios', accrued?.importePropietariosDevengado ?? 0],
-                        ['Pendiente de propietarios', accrued?.saldoPendientePropietarios ?? 0]
+                        ['A entregar a propietarios', accrued?.saldoPendientePropietarios ?? 0],
+                        ['A cobrar a propietarios', accrued?.saldoACobrarPropietarios ?? 0],
+                        ['Alquiler anticipado aplicado', accrued?.alquilerAnticipadoAplicado ?? 0]
                       ].map(([label, value]) => <div className="ui-financial-line" key={label}><dt className="text-slate-600">{label}</dt><dd>{formatCurrency(Number(value), moneda)}</dd></div>)}
                     </dl>
                     <p className="mt-2 border-t border-slate-100 pt-2 text-xs font-semibold text-slate-600">Caja · movimientos reales</p>

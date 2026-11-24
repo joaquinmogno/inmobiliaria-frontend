@@ -13,6 +13,8 @@ import { cuentasBancariasService, type CuentaBancaria } from "../services/cuenta
 
 interface PaymentModalProps {
     operationScope?: string;
+    operationEndpoint?: string;
+    payerLabel?: string;
     isOpen: boolean;
     onClose: () => void;
     onSave: (p: { monto: number, moneda: Moneda, fechaPago: string, metodoPago: MetodoPago, cuentaBancariaId?: number, comprobante?: string, observaciones?: string, cuotasImputadas?: Array<{ cuotaId: number; monto: number }> }) => Promise<boolean>;
@@ -26,7 +28,7 @@ interface PaymentModalProps {
     currencyBalances?: Array<{ moneda: Moneda; saldo: number }>;
 }
 
-export default function PaymentModal({ operationScope, isOpen, onClose, onSave, suggestedAmount, moneda = "ARS", targetLabel, otherDebtAmount = 0, otherDebtAmounts, agreedMethod, installments = [], currencyBalances }: PaymentModalProps) {
+export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel = "Cobro del inquilino", operationScope, isOpen, onClose, onSave, suggestedAmount, moneda = "ARS", targetLabel, otherDebtAmount = 0, otherDebtAmounts, agreedMethod, installments = [], currencyBalances }: PaymentModalProps) {
     const { error: formError, setError: setFormError, formRef } = useFormError();
     const [submitting, setSubmitting] = useState(false);
     const sending = useRef(false);
@@ -121,7 +123,7 @@ export default function PaymentModal({ operationScope, isOpen, onClose, onSave, 
                                         <Dialog.Title as="h3" className="text-lg font-semibold leading-6 text-gray-900 tracking-tight">
                                             Registrar pago
                                         </Dialog.Title>
-                                        <p className="text-content-muted text-sm mt-1 font-normal">Cobro del inquilino</p>
+                                        <p className="text-content-muted text-sm mt-1 font-normal">{payerLabel}</p>
                                     </div>
                                     <button
                                         type="button"
@@ -135,7 +137,7 @@ export default function PaymentModal({ operationScope, isOpen, onClose, onSave, 
 
                                 <form id="tenant-payment-form" ref={formRef} onSubmit={handleSubmit} className="modal-scroll flex-1 space-y-4 p-4">
                                     <fieldset disabled={submitting} className="contents">
-                                    <FinancialRetryNotice endpoint="/pagos" scope={operationScope} disabled={submitting} onRetry={body => void savePayment(JSON.parse(body))} />
+                                    <FinancialRetryNotice endpoint={operationEndpoint} scope={operationScope} disabled={submitting} onRetry={body => void savePayment(JSON.parse(body))} />
                                     <FormError message={formError} />
                                     {/* Amount Input */}
 	                                    <div className="ui-form-section">

@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState';
 import LoadingState from '../components/LoadingState';
 import MovementReceiptModal from '../components/MovementReceiptModal';
 import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PlusIcon, DocumentArrowDownIcon, DocumentTextIcon, PrinterIcon, ClipboardDocumentListIcon, PaperClipIcon, PencilSquareIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -45,11 +46,13 @@ const sections = {
 type MovementControlScope = keyof typeof sections;
 
 export default function ControlMovimientos({ ambito = 'INTERNO' }: { ambito?: MovementControlScope }) {
+    const [searchParams] = useSearchParams();
     // Al navegar entre apartados se descartan filtros, resultados y diálogos del anterior.
-    return <MovementControlPage key={ambito} ambito={ambito} />;
+    return <MovementControlPage key={`${ambito}:${searchParams}`} ambito={ambito} />;
 }
 
 function MovementControlPage({ ambito }: { ambito: MovementControlScope }) {
+    const [searchParams] = useSearchParams();
     const { cards, refresh: refreshCards, error: cardsError } = useCreditCards(ambito);
     const [cardsOpen, setCardsOpen] = useState(false);
     const section = sections[ambito];
@@ -59,7 +62,11 @@ function MovementControlPage({ ambito }: { ambito: MovementControlScope }) {
     const canEdit = hasPermission(user, section.permissions.edit);
     const canCancel = hasPermission(user, section.permissions.cancel);
     const canReport = hasPermission(user, section.permissions.report);
-    const [filters, setFilters] = useState<InternalFilters>({ periodo: todayDateInput().slice(0, 7), estado: 'VIGENTES' });
+    const [filters, setFilters] = useState<InternalFilters>(() => ({
+        periodo: /^\d{4}-(0[1-9]|1[0-2])$/.test(searchParams.get('periodo') || '') ? searchParams.get('periodo')! : todayDateInput().slice(0, 7),
+        estado: searchParams.get('estado') === 'TODOS' ? 'TODOS' : 'VIGENTES',
+        search: searchParams.get('q') || ''
+    }));
     const [page, setPage] = useState(1);
     const [revision, setRevision] = useState(0);
     const [response, setResponse] = useState<InternalList | null>(null);
@@ -114,6 +121,10 @@ function MovementControlPage({ ambito }: { ambito: MovementControlScope }) {
     </div>;
     const recordDetails = (record: InternalMovement) => <>
         <p className="break-words font-bold text-gray-950">{record.detalle}</p>
+        {record.movimientoCajaOrigen && <div className="mt-1 text-xs text-indigo-800">
+            {hasPermission(user, 'caja_chica.ver') ? <Link className="font-semibold underline" to={`/cajachica?${new URLSearchParams({ periodo: record.movimientoCajaOrigen.fecha.slice(0, 7), q: record.movimientoCajaOrigen.concepto })}`}>Origen: Gestión financiera · #{record.movimientoCajaOrigen.id}</Link> : <span>Origen: Gestión financiera · #{record.movimientoCajaOrigen.id}</span>}
+            {(record.movimientoCajaOrigen.anuladoEn || record.movimientoCajaOrigen.reversion) && !record.anuladoEn && <p className="mt-1 font-semibold text-amber-900">El movimiento original fue anulado. Revisá si corresponde anular esta copia.</p>}
+        </div>}
         {record.observaciones && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-gray-600">{record.observaciones}</p>}
         {record.tarjetaDescripcion && <p className="mt-1 break-words text-xs font-semibold text-indigo-800">{record.tarjetaDescripcion}</p>}
         {record.cuentaPago && <p className="mt-1 break-words text-xs text-indigo-800 [overflow-wrap:anywhere]"><strong>{record.tipo === 'GASTO' ? 'Cuenta de origen' : 'Cuenta de destino'}:</strong> {record.cuentaPago}</p>}

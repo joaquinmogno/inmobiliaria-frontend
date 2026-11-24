@@ -38,7 +38,7 @@ export default function LiquidationSummary({ liquidacion, summaries, canEdit, on
                 Documento: {getLiquidationStatusLabel(liquidacion.estado)} · N° {String(liquidacion.id).padStart(6, '0')}
             </span>
         </div>
-        <LiquidationStates documentState={liquidacion.estado} tenantState={liquidacion.estadoCobroInquilino} ownerState={liquidacion.estadoPagoPropietario} closedAt={liquidacion.fechaLiquidacion} closedById={liquidacion.cerradoPorId ?? liquidacion.cerradoPor?.id} className="mt-2" />
+        <LiquidationStates ownerAccount={Number(liquidacion.montoAlquilerAnticipado) > 0} documentState={liquidacion.estado} tenantState={liquidacion.estadoCobroInquilino} ownerState={liquidacion.estadoPagoPropietario} closedAt={liquidacion.fechaLiquidacion} closedById={liquidacion.cerradoPorId ?? liquidacion.cerradoPor?.id} className="mt-2" />
         <dl className="mt-3 grid gap-4 border-y border-slate-100 py-3 text-sm sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_auto]">
             <div className="min-w-0"><dt className="text-xs font-bold text-gray-600">Inmueble</dt><dd data-testid="liquidation-fact-value" className="break-words font-semibold text-gray-950">{address}</dd></div>
             <div className="min-w-0"><dt className="text-xs font-bold text-gray-600">Propietario</dt><dd data-testid="liquidation-fact-value" className="break-words font-bold text-gray-900">{owner}</dd></div>
@@ -64,16 +64,20 @@ export default function LiquidationSummary({ liquidacion, summaries, canEdit, on
             </div>
             <div data-testid="liquidation-summary-card" className={cardClass}>
                 <h2 className="text-xs font-bold text-gray-600">Total a cobrar al inquilino</h2>
-                {summaries.map(summary => <p data-testid="liquidation-summary-amount" key={summary.moneda} className={`${moneyClass} text-gray-950`}>{formatCurrency(summary.netoACobrar, summary.moneda)}</p>)}
+                {summaries.map(summary => <p data-testid="liquidation-summary-amount" key={summary.moneda} className={`${moneyClass} text-gray-950`}>{formatCurrency(Math.max(0, summary.netoACobrar - (summary.alquilerAnticipado || 0)), summary.moneda)}</p>)}
             </div>
             <div data-testid="liquidation-summary-card" className={`${cardClass} bg-slate-50`}>
                 <h2 className="text-xs font-bold text-slate-700">Neto propietario</h2>
-                {summaries.map(summary => <p data-testid="liquidation-summary-amount" key={summary.moneda} className={`${moneyClass} text-slate-950`}>{formatCurrency(summary.montoPropietario, summary.moneda)}</p>)}
+                {summaries.map(summary => <p data-testid="liquidation-summary-amount" key={summary.moneda} className={`${moneyClass} text-slate-950`}>{formatCurrency(summary.importeAEntregarPropietario ?? summary.montoPropietario, summary.moneda)}</p>)}
             </div>
         </div>
+        {Number(liquidacion.montoAlquilerAnticipado) > 0 && <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
+            <p className="font-semibold">Alquiler cubierto por anticipo: {formatCurrency(Number(liquidacion.montoAlquilerAnticipado), liquidacion.moneda)}</p>
+            <p>Recibido por el propietario{liquidacion.anticipoAlquiler ? ` el ${formatDate(liquidacion.anticipoAlquiler.fechaPago)}` : ''}. Los honorarios se cobran por separado. Los demás conceptos conservan sus saldos.</p>
+        </div>}
         {liquidacion.estado === 'CONFIRMADA' && <div data-testid="liquidation-lifecycle" className="mt-3 grid gap-3 border-t border-gray-100 pt-3 text-xs sm:grid-cols-2">
             <div><p className="font-bold text-indigo-800">Cobro inquilino · {settlementStatusLabel(liquidacion.estadoCobroInquilino)}</p>{summaries.map(summary => <p key={summary.moneda} className="mt-1 text-gray-700">Cobrado {formatCurrency(summary.cobradoInquilino, summary.moneda)} · Saldo <strong>{formatCurrency(summary.saldoInquilino, summary.moneda)}</strong></p>)}</div>
-            <div><p className="font-bold text-orange-800">Pago propietario · {settlementStatusLabel(liquidacion.estadoPagoPropietario)}</p>{summaries.map(summary => <p key={summary.moneda} className="mt-1 text-gray-700">Entregado {formatCurrency(summary.pagadoPropietario, summary.moneda)} · Saldo <strong>{formatCurrency(summary.saldoPropietario, summary.moneda)}</strong>{summary.capitalPropioExpuesto > 0 && <span className="block font-bold text-rose-800">Capital propio expuesto: {formatCurrency(summary.capitalPropioExpuesto, summary.moneda)}</span>}</p>)}</div>
+            <div><p className="font-bold text-orange-800">Cuenta propietario · {settlementStatusLabel(liquidacion.estadoPagoPropietario)}</p>{summaries.map(summary => <p key={summary.moneda} className="mt-1 text-gray-700">Entregado {formatCurrency(summary.pagadoPropietario, summary.moneda)} · Saldo <strong>{formatCurrency(summary.saldoPropietario, summary.moneda)}</strong>{summary.capitalPropioExpuesto > 0 && <span className="block font-bold text-rose-800">Capital propio expuesto: {formatCurrency(summary.capitalPropioExpuesto, summary.moneda)}</span>}</p>)}</div>
         </div>}
     </section>;
 }

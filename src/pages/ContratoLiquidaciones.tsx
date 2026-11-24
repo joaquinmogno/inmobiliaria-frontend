@@ -1,3 +1,4 @@
+import RentPrepaymentPanel from '../features/liquidations/RentPrepaymentPanel';
 import LiquidationStates from '../features/liquidations/LiquidationStates';
 import CurrencyAmounts from '../components/CurrencyAmounts';
 import { getPeriodCurrencySummaries } from '../features/liquidations/liquidation-detail.model';
@@ -16,7 +17,7 @@ import LiquidationContractModal from '../components/LiquidationContractModal';
 
 const labels: Record<string, string> = {
   PENDIENTE_LIQUIDAR: 'Pendiente de liquidar', BORRADOR: 'Borrador', PENDIENTE_COBRO: 'Pendiente de cobro',
-  EN_MORA: 'En mora', PENDIENTE_PAGO_PROPIETARIO: 'Pendiente de pago al propietario', FINALIZADA: 'Cobro y pago resueltos',
+  EN_MORA: 'En mora', PENDIENTE_PAGO_PROPIETARIO: 'Pendiente con propietario', FINALIZADA: 'Cobro y pago resueltos',
   REQUIERE_REVISION: 'Requiere revisión', OMITIDA: 'Omitida', ANULADA: 'Anulada'
 };
 
@@ -101,6 +102,7 @@ export default function ContratoLiquidaciones() {
       {canRenew && ['FINALIZADO', 'RESCINDIDO'].includes(contract.estado) && !contract.fechaEntregaLlaves && <p className="mt-2 text-xs text-amber-800">Para alquilar a otra persona, registrá primero la entrega de llaves del contrato anterior. Una renovación del mismo inquilino conserva la ocupación.</p>}
     </header>
 
+    <RentPrepaymentPanel contractId={contract.id} moneda={contract.moneda} montoMensual={Number(contract.montoAlquiler || 0)} periodo={selected} onChanged={async () => { setTimeline(await liquidacionesService.getContractTimeline(contract.id, selected)); }} />
     <div className="grid gap-5 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)]">
       <nav aria-label="Meses del contrato" className="max-h-[55dvh] overflow-y-auto ui-panel p-2">
         <h2 className="px-3 py-2 text-sm font-semibold text-gray-800">Meses del contrato</h2>
@@ -112,7 +114,8 @@ export default function ContratoLiquidaciones() {
       <div className="min-w-0 space-y-4">
         {active && <section className="ui-panel p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold capitalize text-gray-950">{formatMonthYear(active.periodo)}</h2><p className="mt-1 text-sm font-bold text-indigo-700">{labels[active.estado]}</p></div><span className="text-xs text-gray-600">Hoy: {formatDate(todayDateInput())}</span></div>
-          <LiquidationStates documentState={active.estadoLiquidacion} tenantState={active.estadoCobroInquilino} ownerState={active.estadoPagoPropietario} closedAt={active.fechaLiquidacion} closedById={active.cerradoPorId} className="mt-3" />
+          <LiquidationStates ownerAccount={active.resumenMonedas?.some(item => (item.alquilerAnticipado || 0) > 0)} documentState={active.estadoLiquidacion} tenantState={active.estadoCobroInquilino} ownerState={active.estadoPagoPropietario} closedAt={active.fechaLiquidacion} closedById={active.cerradoPorId} className="mt-3" />
+          {active.resumenMonedas?.some(item => (item.saldoACobrarPropietario || 0) > 0) && <p className="mt-3 rounded-lg bg-indigo-50 p-3 text-sm font-bold text-indigo-900">A cobrar al propietario: <CurrencyAmounts amounts={active.resumenMonedas.filter(item => (item.saldoACobrarPropietario || 0) > 0).map(item => ({ moneda: item.moneda, monto: item.saldoACobrarPropietario || 0 }))} /></p>}
           {active.observaciones?.length > 0 && <details className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm"><summary className="cursor-pointer font-bold text-gray-900">Observaciones del período ({active.observaciones.length})</summary><ul className="mt-2 list-inside list-disc space-y-1 text-gray-700">{active.observaciones.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}</ul></details>}
           {active.liquidacionId ? <>
             <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
