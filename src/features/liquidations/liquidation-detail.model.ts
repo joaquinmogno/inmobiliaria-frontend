@@ -1,4 +1,21 @@
 import type { ContractLiquidationTimeline, Liquidacion } from '../../services/liquidaciones.service';
+import { addMonthsToDateInput, todayDateInput, toDateInputValue } from '../../utils/date';
+
+export const getContractUpdateNotice = (
+    contract: Pick<NonNullable<Liquidacion['contrato']>, 'requiereActualizacion' | 'estado' | 'fechaProximaActualizacion' | 'fechaFin'> | undefined,
+    now = new Date()
+): string | null => {
+    if (!contract?.requiereActualizacion || contract.estado !== 'ACTIVO') return null;
+    const nextUpdate = toDateInputValue(contract.fechaProximaActualizacion);
+    const end = toDateInputValue(contract.fechaFin);
+    const today = todayDateInput(now);
+    if (!nextUpdate || !today || (end && (end < today || nextUpdate > end))) return null;
+    if (nextUpdate < today) return 'Actualización pendiente';
+    if (nextUpdate === today) return 'Actualiza hoy';
+    if (nextUpdate.slice(0, 7) === today.slice(0, 7)) return 'Actualiza este mes';
+    const nextMonth = addMonthsToDateInput(`${today.slice(0, 7)}-01`, 1).slice(0, 7);
+    return nextUpdate.slice(0, 7) === nextMonth ? 'Actualiza el mes que viene' : null;
+};
 
 export const LIQUIDATION_STEPS = [
     { id: 'BORRADOR', label: 'Borrador', description: 'Se pueden editar los conceptos' },

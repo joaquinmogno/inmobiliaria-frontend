@@ -8,7 +8,7 @@ import { PAYMENT_METHOD_OPTIONS, type MetodoPago } from "../services/pagos.servi
 import { formatCurrency, MONEDA_LABELS, type Moneda , formatCurrencyWithCents } from "../utils/currency";
 import FormError, { useFormError } from "./FormError";
 import AppSelect from "./AppSelect";
-import { todayDateInput } from "../utils/date";
+import { formatMonthYear, todayDateInput } from "../utils/date";
 import { cuentasBancariasService, type CuentaBancaria } from "../services/cuentas-bancarias.service";
 
 interface PaymentModalProps {
@@ -17,7 +17,7 @@ interface PaymentModalProps {
     payerLabel?: string;
     isOpen: boolean;
     onClose: () => void;
-    onSave: (p: { monto: number, moneda: Moneda, fechaPago: string, metodoPago: MetodoPago, cuentaBancariaId?: number, comprobante?: string, observaciones?: string, cuotasImputadas?: Array<{ cuotaId: number; monto: number }> }) => Promise<boolean>;
+    onSave: (p: { monto: number, montoAlquiler?: number, moneda: Moneda, fechaPago: string, metodoPago: MetodoPago, cuentaBancariaId?: number, comprobante?: string, observaciones?: string, cuotasImputadas?: Array<{ cuotaId: number; monto: number }> }) => Promise<boolean>;
     suggestedAmount?: number;
     moneda?: Moneda;
     targetLabel?: string;
@@ -26,13 +26,16 @@ interface PaymentModalProps {
     agreedMethod?: MetodoPago | null;
     installments?: Array<{ id: number; numeroCuota: number; concepto: string; saldo: number; total: number }>;
     currencyBalances?: Array<{ moneda: Moneda; saldo: number }>;
+    rentPeriods?: Array<{ periodo: string; saldo: number }>;
+    rentBalance?: number;
 }
 
-export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel = "Cobro del inquilino", operationScope, isOpen, onClose, onSave, suggestedAmount, moneda = "ARS", targetLabel, otherDebtAmount = 0, otherDebtAmounts, agreedMethod, installments = [], currencyBalances }: PaymentModalProps) {
+export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel = "Cobro del inquilino", operationScope, isOpen, onClose, onSave, suggestedAmount, moneda = "ARS", targetLabel, otherDebtAmount = 0, otherDebtAmounts, agreedMethod, installments = [], currencyBalances, rentPeriods, rentBalance }: PaymentModalProps) {
     const { error: formError, setError: setFormError, formRef } = useFormError();
     const [submitting, setSubmitting] = useState(false);
     const sending = useRef(false);
     const [monto, setMonto] = useState("");
+    const [rentAmount, setRentAmount] = useState('');
     const [fechaPago, setFechaPago] = useState(() => todayDateInput());
     const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
     const [observaciones, setObservaciones] = useState("");
@@ -49,6 +52,7 @@ export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel 
             const preferred = availableCurrencies.find(balance => balance.moneda === moneda) || availableCurrencies[0];
             setMonedaPago(preferred?.moneda || moneda);
             setMonto(preferred?.saldo ? preferred.saldo.toString() : '');
+            setRentAmount('');
         }
     }, [isOpen, moneda, suggestedAmount, currencyBalances]);
     useEffect(() => { if (isOpen && agreedMethod) setMetodoPago(agreedMethod); }, [isOpen, agreedMethod]);
@@ -65,14 +69,16 @@ export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel 
         const cuotasImputadas = Object.entries(quotaAmounts).filter(([, value]) => Number(value) > 0).map(([cuotaId, value]) => ({ cuotaId: Number(cuotaId), monto: Number(value) }));
         if (cuotasImputadas.reduce((total, item) => total + item.monto, 0) > amount + 0.001) return setFormError('La suma asignada a cuotas supera el importe recibido.');
         if (cuotasImputadas.some(item => item.monto > (installments.find(cuota => cuota.id === item.cuotaId)?.saldo || 0))) return setFormError('Una cuota supera su saldo pendiente.');
+        if (rentBalance !== undefined && monedaPago === moneda && (rentAmount === '' || !Number.isFinite(Number(rentAmount)) || Number(rentAmount) < 0 || Number(rentAmount) > rentBalance || Number(rentAmount) + cuotasImputadas.reduce((s, c) => s + c.monto, 0) > amount + 0.001)) return setFormError('Indicá la parte de alquiler sin superar su saldo ni el dinero recibido.');
         await savePayment({
             monto: amount,
+            ...(rentBalance !== undefined ? { montoAlquiler: monedaPago === moneda ? Number(rentAmount) : 0 } : {}),
             moneda: monedaPago,
             fechaPago,
             metodoPago,
             cuentaBancariaId: cuentaBancariaId ? Number(cuentaBancariaId) : undefined,
             comprobante: comprobante.trim() || undefined,
-            cuotasImputadas,
+        cuotasImputadas,
             observaciones: observaciones || undefined
         });
     };
@@ -167,7 +173,7 @@ export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel 
 	                                        {targetLabel && (
 	                                            <div className="mb-4 rounded-xl border border-indigo-200 bg-white p-3 text-sm text-indigo-950">
 	                                                <p className="font-bold">Este pago se aplicará únicamente a {targetLabel}.</p>
-	                                                <p className="mt-1 text-xs text-indigo-700">No se imputará automáticamente a liquidaciones anteriores.</p>
+	                                                <p className="mt-1 text-xs text-indigo-700">{rentPeriods ? 'Se cancela primero el alquiler más antiguo. Las expensas y otros gastos quedan separados.' : 'No se imputará automáticamente a liquidaciones anteriores.'}</p>
 	                                                {(otherDebtAmounts?.some(item => item.monto > 0) ?? otherDebtAmount > 0) && (
 	                                                    <p className="mt-2 text-xs font-semibold text-amber-800">
                                                         El contrato además registra deuda en otros períodos: <CurrencyAmounts amounts={otherDebtAmounts?.filter(item => item.monto > 0) || [{ moneda, monto: otherDebtAmount }]} />
@@ -190,6 +196,22 @@ export default function PaymentModal({ operationEndpoint = "/pagos", payerLabel 
                                             icon={<BanknotesIcon className="w-6 h-6 text-status-accent" />}
                                         />
                                     </div>
+
+                                    {rentBalance !== undefined && monedaPago === moneda && <label className="block text-sm font-semibold">Parte de este pago correspondiente al alquiler
+                                        <input type="number" required min="0" max={Math.min(rentBalance, Number(monto) || 0)} step="0.01" value={rentAmount} onChange={event => setRentAmount(event.target.value)} className="mt-1 w-full rounded border border-gray-300 p-2" />
+                                        <span className="mt-1 block text-xs font-normal text-gray-600">Saldo de alquiler: {formatCurrencyWithCents(rentBalance, moneda)}. Usá 0 si todo el cobro corresponde a otros conceptos.</span>
+                                    </label>}
+                                    {rentPeriods && <div aria-label="Distribución del abono de alquiler" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                                        <p className="font-semibold">Así se aplicará el abono</p>
+                                        {(() => {
+                                            let remaining = Math.max(0, Math.round((Number(monto) || 0) * 100));
+                                            return rentPeriods.filter(p => p.saldo > 0).map(p => {
+                                                const allocated = Math.min(remaining, Math.round(p.saldo * 100));
+                                                remaining = Math.max(0, remaining - allocated);
+                                                return allocated > 0 ? <p key={p.periodo} className="mt-1 flex justify-between gap-2"><span className="capitalize">{formatMonthYear(p.periodo)}</span><strong>{formatCurrencyWithCents(allocated / 100, moneda)}</strong></p> : null;
+                                            });
+                                        })()}
+                                    </div>}
 
                                     <div className="grid grid-cols-2 gap-4">
                                         {/* Date Input */}

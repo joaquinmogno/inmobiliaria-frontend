@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { getContractUpdateNotice } from '../src/features/liquidations/liquidation-detail.model';
 
 const admin = { id: 1, email: 'admin@test.local', fullName: 'Micaela Lavalle', nombreCompleto: 'Micaela Lavalle', tipo: 'ADMIN', role: 'ADMIN', permissions: [], inmobiliaria: { id: 1, nombre: 'PropControl' } };
 
@@ -14,7 +15,7 @@ function sampleLiquidation() {
         pagos: [], ajustes: [], aplicacionesCredito: [], historialPagosPropietario: [], comprobantes: [], auditLogs: [],
         contrato: {
             id: 1, version: 3, estado: 'ACTIVO', montoAlquiler: 1500000, moneda: 'ARS',
-            fechaInicio: '2026-01-01', fechaFin: '2027-12-31', fechaProximaActualizacion: '2027-01-01',
+            fechaInicio: '2026-01-01', fechaFin: '2027-12-31', fechaProximaActualizacion: '2027-01-01' as string | null,
             requiereActualizacion: true, frecuenciaActualizacionMeses: 3, actualizaciones: [], serviciosGastos: [],
             modalidadCobroInquilino: 'EFECTIVO', modalidadPagoPropietario: 'EFECTIVO',
             propiedad: { id: 1, direccion: 'Charcas 4168', piso: '3', departamento: 'B' },
@@ -24,12 +25,48 @@ function sampleLiquidation() {
     };
 }
 
+test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-14T15:00:00.000Z'));
+});
+
+test('los avisos usan el calendario argentino y respetan el fin y el estado del contrato', () => {
+    const contract = { estado: 'ACTIVO' as const, requiereActualizacion: true, fechaProximaActualizacion: '2027-01-01', fechaFin: '2027-12-31' };
+    const now = new Date('2027-01-01T02:30:00.000Z'); // 31 de diciembre en Argentina.
+    expect(getContractUpdateNotice(contract, now)).toBe('Actualiza el mes que viene');
+    expect(getContractUpdateNotice({ ...contract, fechaProximaActualizacion: '2026-12-31' }, now)).toBe('Actualiza hoy');
+    expect(getContractUpdateNotice({ ...contract, fechaProximaActualizacion: '2026-12-30' }, now)).toBe('Actualización pendiente');
+    expect(getContractUpdateNotice({ ...contract, fechaProximaActualizacion: '2027-01-31' }, new Date('2026-12-14T15:00:00Z'))).toBe('Actualiza el mes que viene');
+    expect(getContractUpdateNotice({ ...contract, fechaProximaActualizacion: '2027-02-28' }, new Date('2027-02-01T02:30:00Z'))).toBe('Actualiza el mes que viene');
+    expect(getContractUpdateNotice({ ...contract, fechaProximaActualizacion: '2027-03-01' }, new Date('2027-02-01T02:30:00Z'))).toBeNull();
+    for (const changes of [{ requiereActualizacion: false }, { estado: 'FINALIZADO' as const }, { fechaFin: '2026-12-31' }, { fechaProximaActualizacion: null }, { fechaProximaActualizacion: '2027-02-30' }]) {
+        expect(getContractUpdateNotice({ ...contract, ...changes }, now)).toBeNull();
+    }
+});
+
+test('el resumen anticipa la actualización del mes siguiente y conserva las fechas del contrato', async ({ page }) => {
+    const liquidation = sampleLiquidation();
+    await openLiquidation(page, liquidation);
+    const dates = page.getByTestId('liquidation-contract-dates');
+    await expect(dates).toContainText('01/01/2027');
+    await expect(dates).toContainText('Actualiza el mes que viene');
+    await expect(dates).toContainText('31/12/2027');
+    liquidation.contrato.fechaProximaActualizacion = '2026-12-20';
+    await page.reload();
+    await expect(dates).toContainText('Actualiza este mes');
+    liquidation.contrato.requiereActualizacion = false;
+    liquidation.contrato.fechaProximaActualizacion = null;
+    await page.reload();
+    await expect(dates).toContainText('No programada');
+    await expect(dates).not.toContainText('Actualiza');
+});
+
 async function openLiquidation(page: Page, liquidation = sampleLiquidation(), rejectSave = false) {
     const submitted: Array<Record<string, unknown>> = [];
     await page.route('**/api/**', async route => {
         const path = new URL(route.request().url()).pathname;
         let data: unknown = {};
         if (path.endsWith('/auth/me')) data = admin;
+        else if (path.endsWith('/pagos/cuenta-alquiler/10')) data = { contratoId: 1, liquidacionId: 10, periodo: liquidation.periodo, moneda: liquidation.moneda, huella: 'a'.repeat(64), revisar: false, deudaAnterior: 0, saldoMes: 0, totalPendiente: 0, borrador: true, periodos: [] };
         else if (path.endsWith('/liquidaciones/10')) data = liquidation;
         else if (path.endsWith('/liquidaciones/10/alquiler') && route.request().method() === 'PATCH') {
             const body = route.request().postDataJSON();
@@ -146,6 +183,11 @@ test('el resumen y la edición son utilizables en móvil con botones accesibles 
     await openLiquidation(page);
     expect(await page.locator('html').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('liquidacion-resumen-movil.png') });
+    const dates = page.getByTestId('liquidation-contract-dates');
+    await dates.scrollIntoViewIfNeeded();
+    await expect(dates.getByText('Actualiza el mes que viene', { exact: true })).toBeInViewport();
+    await expect(dates.getByText('31/12/2027', { exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('liquidacion-fechas-movil.png') });
     await page.getByRole('button', { name: 'Editar alquiler', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Editar alquiler' });
     await dialog.getByLabel('Alquiler mensual completo (ARS)').fill('1550000');

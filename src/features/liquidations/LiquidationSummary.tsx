@@ -1,9 +1,10 @@
 import LiquidationStates from './LiquidationStates';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
-import { getLiquidationStatusLabel } from './liquidation-detail.model';
+import { getContractUpdateNotice, getLiquidationStatusLabel } from './liquidation-detail.model';
 import { settlementStatusLabel, type Liquidacion } from '../../services/liquidaciones.service';
 import { formatCurrency } from '../../utils/currency';
-import { formatDate, formatMonthYear } from '../../utils/date';
+import { formatDate, formatMonthYear, toDateInputValue } from '../../utils/date';
+import type { RentAccount } from '../../services/pagos.service';
 
 export type CurrencySummary = NonNullable<Liquidacion['resumenMonedas']>[number];
 
@@ -13,10 +14,16 @@ interface Props {
     canEdit: boolean;
     onEditRent: () => void;
     onEditFees: () => void;
+    rentAccount?: RentAccount | null;
 }
 
-export default function LiquidationSummary({ liquidacion, summaries, canEdit, onEditRent, onEditFees }: Props) {
-    const property = liquidacion.contrato?.propiedad;
+export default function LiquidationSummary({ liquidacion, summaries, canEdit, onEditRent, onEditFees, rentAccount }: Props) {
+    const contract = liquidacion.contrato;
+    const property = contract?.propiedad;
+    const nextUpdate = toDateInputValue(contract?.fechaProximaActualizacion);
+    const contractEnd = toDateInputValue(contract?.fechaFin);
+    const updateNotice = getContractUpdateNotice(contract);
+    const rentPeriod = rentAccount?.periodos.find(p => p.id === liquidacion.id);
     const address = [
         liquidacion.propiedadDireccion || property?.direccion || 'Sin dirección',
         property?.piso && `Piso ${property.piso}`,
@@ -53,8 +60,9 @@ export default function LiquidationSummary({ liquidacion, summaries, canEdit, on
                 {liquidacion.alquilerExcepcional && <p className="mt-2 text-xs text-gray-600">Importe manual de este período</p>}
             </div>
             <div data-testid="liquidation-summary-card" className={cardClass}>
-                <h2 className="text-xs font-bold text-gray-600">Otros conceptos netos</h2>
-                {summaries.map(summary => <p key={summary.moneda} className={`${moneyClass} text-gray-950`}>{formatCurrency(summary.netoACobrar - (summary.moneda === liquidacion.moneda ? Number(liquidacion.montoAlquilerBase) + (liquidacion.pagaHonorarios === 'INQUILINO' ? Number(liquidacion.montoHonorarios) : 0) : 0), summary.moneda)}</p>)}
+                <h2 className="text-xs font-bold text-gray-600">Alquiler cobrado</h2>
+                <p data-testid="rent-collected" className={`${moneyClass} text-gray-950`}>{rentPeriod?.revisar ? 'Por discriminar' : rentPeriod ? formatCurrency(rentPeriod.cobrado || 0, liquidacion.moneda) : liquidacion.estado === 'BORRADOR' ? formatCurrency(0, liquidacion.moneda) : 'Sin datos'}</p>
+                <p className="mt-2 text-xs text-gray-600">Aplicado al alquiler de este mes{rentPeriod?.anticipo ? ` · Anticipo aparte: ${formatCurrency(rentPeriod.anticipo, liquidacion.moneda)}` : ''}</p>
             </div>
             <div data-testid="liquidation-summary-card" className={cardClass}>
                 <h2 className="text-xs font-bold text-gray-600">Honorarios {liquidacion.porcentajeHonorarios != null ? `${liquidacion.porcentajeHonorarios}%` : '(fijos)'}</h2>
@@ -65,12 +73,29 @@ export default function LiquidationSummary({ liquidacion, summaries, canEdit, on
             <div data-testid="liquidation-summary-card" className={cardClass}>
                 <h2 className="text-xs font-bold text-gray-600">Total a cobrar al inquilino</h2>
                 {summaries.map(summary => <p data-testid="liquidation-summary-amount" key={summary.moneda} className={`${moneyClass} text-gray-950`}>{formatCurrency(Math.max(0, summary.netoACobrar - (summary.alquilerAnticipado || 0)), summary.moneda)}</p>)}
+                {summaries.map(summary => {
+                    const other = summary.netoACobrar - (summary.moneda === liquidacion.moneda ? Number(liquidacion.montoAlquilerBase) + (liquidacion.pagaHonorarios === 'INQUILINO' ? Number(liquidacion.montoHonorarios) : 0) : 0);
+                    return other !== 0 ? <p key={summary.moneda} className="mt-2 text-xs text-gray-600">Otros conceptos netos: {formatCurrency(other, summary.moneda)}</p> : null;
+                })}
             </div>
             <div data-testid="liquidation-summary-card" className={`${cardClass} bg-slate-50`}>
                 <h2 className="text-xs font-bold text-slate-700">Neto propietario</h2>
                 {summaries.map(summary => <p data-testid="liquidation-summary-amount" key={summary.moneda} className={`${moneyClass} text-slate-950`}>{formatCurrency(summary.importeAEntregarPropietario ?? summary.montoPropietario, summary.moneda)}</p>)}
             </div>
         </div>
+        <dl data-testid="liquidation-contract-dates" className="mt-3 grid gap-3 border-t border-slate-100 pt-3 text-sm sm:grid-cols-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <dt className="text-xs font-bold text-gray-600">Fecha de próxima actualización</dt>
+                <dd className="flex flex-wrap items-center gap-2 font-semibold text-gray-950">
+                    {contract?.requiereActualizacion === false ? 'No programada' : nextUpdate ? <time dateTime={nextUpdate}>{formatDate(nextUpdate)}</time> : 'No informada'}
+                    {updateNotice && <span className="rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{updateNotice}</span>}
+                </dd>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <dt className="text-xs font-bold text-gray-600">Fecha de finalización del contrato</dt>
+                <dd className="font-semibold text-gray-950">{contractEnd ? <time dateTime={contractEnd}>{formatDate(contractEnd)}</time> : 'No informada'}</dd>
+            </div>
+        </dl>
         {Number(liquidacion.montoAlquilerAnticipado) > 0 && <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
             <p className="font-semibold">Alquiler cubierto por anticipo: {formatCurrency(Number(liquidacion.montoAlquilerAnticipado), liquidacion.moneda)}</p>
             <p>Recibido por el propietario{liquidacion.anticipoAlquiler ? ` el ${formatDate(liquidacion.anticipoAlquiler.fechaPago)}` : ''}. Los honorarios se cobran por separado. Los demás conceptos conservan sus saldos.</p>

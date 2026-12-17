@@ -1,4 +1,5 @@
 import RentPrepaymentPanel from '../features/liquidations/RentPrepaymentPanel';
+import RentAccountPanel from '../features/liquidations/RentAccountPanel';
 import OwnerCollections from '../features/liquidations/OwnerCollections';
 import { installmentOutstanding } from '../utils/installments';
 import CurrencyAmounts from '../components/CurrencyAmounts';
@@ -78,7 +79,7 @@ export default function LiquidacionDetalle() {
     const [termsMode, setTermsMode] = useState<'ALQUILER' | 'HONORARIOS' | null>(null);
     const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
     const {
-        loadLiquidation, liquidacion, isLoading, isLoadingAudit, deudaResumen,
+        loadLiquidation, liquidacion, isLoading, isLoadingAudit, deudaResumen, cuentaAlquiler, cuentaAlquilerError,
         isMovimientoModalOpen, setIsMovimientoModalOpen,
         confirmError,
         movimientoAEliminar, setMovimientoAEliminar,
@@ -247,7 +248,8 @@ export default function LiquidacionDetalle() {
                 </div>
             </div>
 
-            <LiquidationSummary liquidacion={liquidacion} summaries={currencySummaries} canEdit={esEditable && canEditLiquidations} onEditRent={() => setTermsMode('ALQUILER')} onEditFees={() => setTermsMode('HONORARIOS')} />
+            <LiquidationSummary liquidacion={liquidacion} summaries={currencySummaries} canEdit={esEditable && canEditLiquidations} onEditRent={() => setTermsMode('ALQUILER')} onEditFees={() => setTermsMode('HONORARIOS')} rentAccount={cuentaAlquiler} />
+            <RentAccountPanel key={liquidacion.id} account={cuentaAlquiler} error={cuentaAlquilerError} liquidacion={liquidacion} canCollect={canCreatePayments} canReverse={canReverseTenantPayments} onChanged={() => loadLiquidation(false)} />
             <OwnerCollections liquidacion={liquidacion} onChanged={loadLiquidation} />
 
             <ContractInternalNote key={liquidacion.contratoId} note={liquidacion.notaInternaContrato} canEdit={canEditLiquidations} onSave={handleSaveInternalNote} />
@@ -809,6 +811,7 @@ export default function LiquidacionDetalle() {
                 agreedMethod={liquidacion.contrato?.modalidadCobroInquilino || null}
                 installments={liquidacion.cuotas?.map(cuota => ({ id: cuota.id, numeroCuota: cuota.numeroCuota, concepto: cuota.plan.concepto, total: Number(cuota.monto), saldo: installmentOutstanding(cuota) })) || []}
                 currencyBalances={currencySummaries.map(summary => ({ moneda: summary.moneda, saldo: summary.saldoInquilino }))}
+                rentBalance={cuentaAlquiler?.periodos.find(p => p.id === liquidacion.id)?.saldo ?? undefined}
 	            />
 
             <OwnerPaymentModal

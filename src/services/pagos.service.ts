@@ -13,6 +13,7 @@ export const PAYMENT_METHOD_OPTIONS: Array<{ value: MetodoPago; label: string }>
 
 export interface Pago {
     id: number;
+    montoAlquiler?: number | null;
 	    monto: number;
 	    moneda: Moneda;
     fechaPago: string;
@@ -34,6 +35,21 @@ export interface Pago {
         cuentaBancaria?: { id: number; banco: string; nombre: string; moneda: Moneda } | null;
     } | null;
     auditLogs?: AuditLogItem[];
+}
+
+export interface RentAccountPart {
+    tipo: 'PAGO' | 'CREDITO' | 'AJUSTE' | 'DESCUENTO'; id: number; fecha: string; descripcion: string;
+    monto: number; maximoAlquiler: number; alquiler: number | null; anulado: boolean;
+}
+export interface RentAccountPeriod {
+    id: number; version: number; periodo: string; moneda: Moneda; estado: string; vencimiento: string | null;
+    alquiler: number; anticipo: number; cobrado: number | null; credito: number; saldo: number | null;
+    revisar: boolean; canceladoEn: string | null; partidas: RentAccountPart[];
+}
+export interface RentAccount {
+    contratoId: number; liquidacionId: number; periodo: string; moneda: Moneda; huella: string; revisar: boolean;
+    deudaAnterior: number | null; saldoMes: number | null; totalPendiente: number | null; borrador: boolean;
+    periodos: RentAccountPeriod[];
 }
 
 export interface DeudaResumen {
@@ -93,6 +109,7 @@ export const pagosService = {
         liquidacionId?: number;
         expectedLiquidationVersion?: number;
         monto: number;
+        montoAlquiler?: number;
         moneda: Moneda;
         fechaPago: string;
         metodoPago: MetodoPago;
@@ -100,9 +117,16 @@ export const pagosService = {
         comprobante?: string;
         observaciones?: string;
         cuotasImputadas?: Array<{ cuotaId: number; monto: number }>;
+        aplicacion?: 'ALQUILER_ACUMULADO';
+        hastaLiquidacionId?: number;
+        huellaCuenta?: string;
     }) => {
-        return api.post<{ pagos: Pago[], montoSobrante: number }>('/pagos', data);
+        return api.post<{ pagos: Pago[], montoSobrante: number; distribucion?: Array<{ pagoId: number; liquidacionId: number; periodo: string; monto: number }> }>('/pagos', data);
     },
+
+    getCuentaAlquiler: (liquidacionId: number) => api.get<RentAccount>(`/pagos/cuenta-alquiler/${liquidacionId}`),
+    imputarAlquiler: (liquidacionId: number, data: { version: number; motivo: string; liquidacionConsultaId?: number; partidas: Array<{ tipo: RentAccountPart['tipo']; id: number; montoAlquiler: number }> }) =>
+        api.put<RentAccount>(`/pagos/cuenta-alquiler/${liquidacionId}/imputaciones`, data),
 
     getHistorialPorContrato: async (contratoId: number) => {
         return api.get<PaginatedResponse<Pago>>(`/pagos/contrato/${contratoId}`, {
@@ -122,12 +146,12 @@ export const pagosService = {
         });
     },
 
-    anular: async (pagoId: number, motivo: string) => {
+    anular: async (pagoId: number, motivo: string, liquidacionConsultaId?: number) => {
         return api.post<{
             pagoId: number;
             anuladoEn: string;
             motivoAnulacion: string;
             liquidacion: { id: number; estadoCobroInquilino: string };
-        }>(`/pagos/${pagoId}/anular`, { motivo });
+        }>(`/pagos/${pagoId}/anular`, { motivo, liquidacionConsultaId });
     }
 };

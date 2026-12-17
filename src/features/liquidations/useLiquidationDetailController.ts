@@ -1,19 +1,22 @@
 import type { OutgoingPaymentMethod } from '../../services/credit-cards.service';
 import { ApiError } from '../../services/api';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { liquidacionesService, type DestinatarioNotaLiquidacion, type Liquidacion, type TipoMovimiento } from '../../services/liquidaciones.service';
-import { pagosService, type DeudaResumen, type MetodoPago } from '../../services/pagos.service';
+import { pagosService, type DeudaResumen, type MetodoPago, type RentAccount } from '../../services/pagos.service';
 import type { Moneda } from '../../utils/currency';
 
 export const useLiquidationDetailController = (id?: string) => {
     const navigate = useNavigate();
     const liquidationId = Number(id);
+    const loadGeneration = useRef(0);
     const [liquidacion, setLiquidacion] = useState<Liquidacion | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingAudit, setIsLoadingAudit] = useState(false);
     const [deudaResumen, setDeudaResumen] = useState<DeudaResumen | null>(null);
+    const [cuentaAlquiler, setCuentaAlquiler] = useState<RentAccount | null>(null);
+    const [cuentaAlquilerError, setCuentaAlquilerError] = useState<string | null>(null);
     const [isMovimientoModalOpen, setIsMovimientoModalOpen] = useState(false);
     const [confirmError, setConfirmError] = useState<string | null>(null);
     const [movimientoAEliminar, setMovimientoAEliminar] = useState<number | null>(null);
@@ -27,22 +30,38 @@ export const useLiquidationDetailController = (id?: string) => {
 
     const loadLiquidation = useCallback(async (showLoading = true) => {
         if (!id || !Number.isInteger(liquidationId)) return;
+        const generation = ++loadGeneration.current;
         if (showLoading) setIsLoading(true);
         try {
             const data = await liquidacionesService.getById(liquidationId);
+            if (generation !== loadGeneration.current) return;
             setLiquidacion(data);
+            setCuentaAlquiler(current => current?.liquidacionId === data.id ? current : null);
+            setCuentaAlquilerError(null);
+            try {
+                const account = await pagosService.getCuentaAlquiler(data.id);
+                if (generation !== loadGeneration.current) return;
+                if (Array.isArray(account.periodos)) setCuentaAlquiler(account);
+                else setCuentaAlquilerError('No se pudo consultar la deuda de alquiler.');
+            } catch (error) {
+                if (generation !== loadGeneration.current) return;
+                setCuentaAlquiler(null);
+                setCuentaAlquilerError(error instanceof Error ? error.message : 'No se pudo consultar la deuda de alquiler.');
+            }
             if (data.contratoId) {
-                setDeudaResumen(await pagosService.getDeudaPorContrato(data.contratoId, data.id));
+                const debt = await pagosService.getDeudaPorContrato(data.contratoId, data.id);
+                if (generation === loadGeneration.current) setDeudaResumen(debt);
             }
         } catch {
+            if (generation !== loadGeneration.current) return;
             toast.error('Error al cargar la liquidación');
             navigate('/liquidaciones');
         } finally {
-            if (showLoading) setIsLoading(false);
+            if (showLoading && generation === loadGeneration.current) setIsLoading(false);
         }
     }, [id, liquidationId, navigate]);
 
-    useEffect(() => { void loadLiquidation(); }, [loadLiquidation]);
+    useEffect(() => { void loadLiquidation(); return () => { loadGeneration.current++; }; }, [loadLiquidation]);
 
     const loadAuditPage = async (page: number) => {
         if (!id) return;
@@ -110,6 +129,7 @@ export const useLiquidationDetailController = (id?: string) => {
             // ya están en pantalla. Así no se reemplaza el detalle por una
             // respuesta parcial ni aparece un saldo transitorio de $0.
             setLiquidacion(current => current ? { ...current, ...confirmed } : confirmed);
+            await loadLiquidation(false);
             toast.success('Liquidación confirmada y pasada a pendiente de pago');
         } catch (error) {
             setConfirmError(error instanceof Error ? error.message : 'Error al confirmar liquidación');
@@ -117,7 +137,7 @@ export const useLiquidationDetailController = (id?: string) => {
         }
     };
 
-    const handleSavePayment = async (payment: { monto: number; moneda: Moneda; fechaPago: string; metodoPago: MetodoPago; cuentaBancariaId?: number; comprobante?: string; observaciones?: string; cuotasImputadas?: Array<{ cuotaId: number; monto: number }> }) => {
+    const handleSavePayment = async (payment: { monto: number; montoAlquiler?: number; moneda: Moneda; fechaPago: string; metodoPago: MetodoPago; cuentaBancariaId?: number; comprobante?: string; observaciones?: string; cuotasImputadas?: Array<{ cuotaId: number; monto: number }> }) => {
         if (!liquidacion?.contratoId) return false;
         try {
             await pagosService.registrarPago({
@@ -247,7 +267,7 @@ export const useLiquidationDetailController = (id?: string) => {
     };
 
     return {
-        loadLiquidation, liquidacion, isLoading, isLoadingAudit, deudaResumen,
+        loadLiquidation, liquidacion, isLoading, isLoadingAudit, deudaResumen, cuentaAlquiler, cuentaAlquilerError,
         isMovimientoModalOpen, setIsMovimientoModalOpen,
         confirmError,
         movimientoAEliminar, setMovimientoAEliminar,
