@@ -8,7 +8,7 @@ import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import EmptyState from '../components/EmptyState';
 import LoadingState from '../components/LoadingState';
 import MovementReceiptModal from '../components/MovementReceiptModal';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { cajachicaService, type MovimientoCaja, type CajaChicaSummary, type CierreCaja, type CuentaCaja, type PersonalMovementCopy } from "../services/cajachica.service";
 import NumericInput from "../components/NumericInput";
@@ -25,6 +25,8 @@ import {
     NoSymbolIcon,
     ArrowsRightLeftIcon,
     DocumentTextIcon,
+    DocumentArrowDownIcon,
+    PrinterIcon,
     PaperClipIcon,
     XMarkIcon
 } from "@heroicons/react/24/outline";
@@ -51,6 +53,10 @@ const parsePeriod = (value: string | null) => {
     return match ? { year: Number(match[1]), month: Number(match[2]) } : null;
 };
 
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+const parseDay = (value: string | null, year: number, month: number) =>
+    value && /^([1-9]|[12]\d|3[01])$/.test(value) && Number(value) <= daysInMonth(year, month) ? value : '';
+
 type CashClosingTarget = { cuenta: CuentaCaja; moneda: Moneda; label: string; cuentaBancariaId?: number };
 
 const CASH_CLOSING_TARGETS: CashClosingTarget[] = [
@@ -65,6 +71,7 @@ export default function CajaChica() {
     const [cardsOpen, setCardsOpen] = useState(false);
     const [cardTotals, setCardTotals] = useState<Record<Moneda, number>>({ ARS: 0, USD: 0 });
     const canCreate = hasPermission(user, "caja_chica.crear");
+    const canReport = hasPermission(user, "caja_chica.ver");
     const canVoid = hasPermission(user, "caja_chica.eliminar");
     const canCloseCash = hasPermission(user, "caja_chica.cerrar");
     const canReopenCash = hasPermission(user, "caja_chica.reabrir");
@@ -90,8 +97,11 @@ export default function CajaChica() {
     const [initialYear, initialMonth] = currentMonthInput().split("-").map(Number);
     const [selectedMonth, setSelectedMonth] = useState<number>(urlPeriod?.month ?? initialMonth);
     const [selectedYear, setSelectedYear] = useState<number>(urlPeriod?.year ?? initialYear);
+    const [selectedDay, setSelectedDay] = useState(() => parseDay(searchParams.get('dia'), urlPeriod?.year ?? initialYear, urlPeriod?.month ?? initialMonth));
+    const listRequest = useRef(0);
     const [loadError, setLoadError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+    const [reportBusy, setReportBusy] = useState('');
     const [selectedMovement, setSelectedMovement] = useState<MovimientoCaja | null>(null);
     const [movementForAttachments, setMovementForAttachments] = useState<MovimientoCaja | null>(null);
     const [receiptMovement, setReceiptMovement] = useState<number | null>(null);
@@ -150,21 +160,26 @@ export default function CajaChica() {
             setSelectedMonth(nextPeriod.month);
             setSelectedYear(nextPeriod.year);
         }
+        setSelectedDay(parseDay(searchParams.get('dia'), nextPeriod?.year ?? selectedYear, nextPeriod?.month ?? selectedMonth));
     }, [searchParams]);
 
     useEffect(() => {
         const period = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
         setSearchParams(current => {
             const next = new URLSearchParams(current);
-            const values = { q: searchTerm.trim(), tipo: tipoFilter, estado: estadoFilter, cuenta: cuentaFilter, periodo: period };
+            const values = { q: searchTerm.trim(), tipo: tipoFilter, estado: estadoFilter, cuenta: cuentaFilter, periodo: period, dia: selectedDay };
             Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key));
             return next;
         }, { replace: true });
-    }, [searchTerm, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, setSearchParams]);
+    }, [searchTerm, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay, setSearchParams]);
 
     useEffect(() => {
-        refreshData(currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear);
-    }, [currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear]);
+        setCurrentPage(1);
+    }, [debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay]);
+
+    useEffect(() => {
+        refreshData(currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay);
+    }, [currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay]);
 
     useEffect(() => {
         cajachicaService.getSummary(selectedMonth, selectedYear).then(setMeta).catch(error => {
@@ -188,7 +203,8 @@ export default function CajaChica() {
         });
     }, []);
 
-    const refreshData = async (page: number, search: string, tipo: string, estado: 'REVERSIONES' | '', cuenta: string, mes?: number, anio?: number) => {
+    const refreshData = async (page: number, search: string, tipo: string, estado: 'REVERSIONES' | '', cuenta: string, mes?: number, anio?: number, dia?: string) => {
+        const request = ++listRequest.current;
         setIsLoading(true); setLoadError('');
         try {
             const response = await cajachicaService.getAll(
@@ -199,22 +215,41 @@ export default function CajaChica() {
                 search || undefined,
                 mes,
                 anio,
-                estado || undefined
+                estado || undefined,
+                dia ? Number(dia) : undefined
             );
+            if (request !== listRequest.current) return;
             setMovimientos(response.data);
             setCardTotals(response.gastosTarjetaFiltrados || { ARS: 0, USD: 0 });
             setTotal(response.meta.total);
             setTotalPages(response.meta.totalPages);
         } catch (error) {
+            if (request !== listRequest.current) return;
             setLoadError("No se pudieron cargar los movimientos. Intentá nuevamente.");
         } finally {
-            setIsLoading(false);
+            if (request === listRequest.current) setIsLoading(false);
         }
     };
 
     const formatMovementDate = (dateStr?: string | null) => {
         return formatDate(dateStr);
     };
+
+    const report = async (format: 'excel' | 'pdf' | 'print') => {
+        if (reportBusy || isLoading || loadError || searchTerm !== debouncedSearch) return;
+        setReportBusy(format);
+        const filters = {
+            mes: selectedMonth, anio: selectedYear, dia: selectedDay ? Number(selectedDay) : undefined,
+            tipo: tipoFilter || undefined, estado: estadoFilter || undefined,
+            cuenta: cuentaFilter || undefined, search: searchTerm.trim() || undefined
+        };
+        try {
+            if (format === 'print') await cajachicaService.printPdf(filters);
+            else await cajachicaService.export(format, filters);
+        } catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo generar el reporte'); }
+        finally { setReportBusy(''); }
+    };
+    const reportDisabled = isLoading || !!loadError || !!reportBusy || searchTerm !== debouncedSearch;
 
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
@@ -235,7 +270,7 @@ export default function CajaChica() {
             });
             setIsModalOpen(false);
             refreshCards();
-            refreshData(1, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear);
+            refreshData(1, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay);
             cajachicaService.getSummary(selectedMonth, selectedYear).then(setMeta);
             setFormData({
 	                tipo: 'INGRESO',
@@ -277,7 +312,7 @@ export default function CajaChica() {
             setIsTransferModalOpen(false);
             setTransferData({ fecha: todayDateInput(), moneda: 'ARS', monto: '', cuentaOrigenId: '', cuentaDestinoId: '', concepto: '', observaciones: '' });
             await Promise.all([
-                refreshData(1, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear),
+                refreshData(1, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay),
                 cajachicaService.getSummary(selectedMonth, selectedYear).then(setMeta)
             ]);
         } catch (error) {
@@ -287,8 +322,10 @@ export default function CajaChica() {
 
     const paymentMethodLabel = MANUAL_CASH_PAYMENT_METHOD_OPTIONS.find(option => option.value === formData.metodoPago)?.label ?? formData.metodoPago;
     const movementTypeLabel = formData.tipo === 'EGRESO' ? 'un egreso' : 'un ingreso';
-    const clearListFilters = () => { setSearchTerm(''); setTipoFilter(''); setEstadoFilter(''); setCuentaFilter(''); setCurrentPage(1); };
-    const emptyState = loadError ? <p role="alert" className="p-6 text-sm text-red-800">{loadError}</p> : <EmptyState filtered={Boolean(searchTerm.trim() || tipoFilter || estadoFilter || cuentaFilter)} title="Sin movimientos este mes" onClear={clearListFilters} action={canCreate ? { label: 'Agregar movimiento', onClick: () => setIsModalOpen(true) } : undefined} />;
+    const clearListFilters = () => { setSearchTerm(''); setTipoFilter(''); setEstadoFilter(''); setCuentaFilter(''); setSelectedDay(''); setCurrentPage(1); };
+    const clearAllFilters = () => { const [year, month] = currentMonthInput().split('-').map(Number); clearListFilters(); setSelectedYear(year); setSelectedMonth(month); };
+    const selectedDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${selectedDay.padStart(2, '0')}`;
+    const emptyState = loadError ? <p role="alert" className="p-6 text-sm text-red-800">{loadError}</p> : <EmptyState filtered={Boolean(searchTerm.trim() || tipoFilter || estadoFilter || cuentaFilter || selectedDay)} title={selectedDay ? 'Sin movimientos este día' : 'Sin movimientos este mes'} onClear={clearListFilters} action={canCreate ? { label: 'Agregar movimiento', onClick: () => setIsModalOpen(true) } : undefined} />;
 
     const createConfirmationMessage = `¿Querés registrar ${movementTypeLabel} por ${paymentMethodLabel.toLowerCase()} de ${formatCurrency(Number(formData.monto), formData.moneda)} el día ${formatDate(formData.fecha)}?${formData.comprobantes.length ? ` Se adjuntarán ${formData.comprobantes.length} comprobante(s).` : ''}`;
 
@@ -346,7 +383,7 @@ export default function CajaChica() {
         await cajachicaService.anular(selectedMovement.id, motivo);
         toast.success("Movimiento anulado y contrapartida registrada");
         await Promise.all([
-            refreshData(currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear),
+            refreshData(currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay),
             cajachicaService.getSummary(selectedMonth, selectedYear).then(setMeta)
         ]);
     };
@@ -426,9 +463,9 @@ export default function CajaChica() {
             {cardsOpen && <CreditCardsModal scope="CAJA" close={() => setCardsOpen(false)} changed={refreshCards} />}
             <header data-testid="cash-header" className="space-y-3">
             <div className="flex flex-col items-stretch justify-between gap-4 xl:flex-row xl:items-center">
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                     <h1 className="ui-title">Gestión Financiera</h1>
-                    <ContextHelp label="Ayuda de gestión financiera"><p>Caja por fecha real de movimiento. Los saldos se muestran al cierre del período elegido.</p></ContextHelp>
+                    <ContextHelp label="Ayuda de gestión financiera"><p>Caja por fecha real de movimiento. Los saldos se muestran al cierre del período elegido.</p><p>Excel, PDF e impresión incluyen todos los movimientos que coinciden con los filtros, aunque el listado tenga varias páginas. Los totales del reporte corresponden a esa selección, separados por moneda.</p></ContextHelp>
                 </div>
                 <div className="ui-page-actions">
                     {canCreate && <button type="button" onClick={() => setCardsOpen(true)} className="ui-button ui-button-secondary">Tarjetas</button>}
@@ -445,6 +482,11 @@ export default function CajaChica() {
                     >
                         <ArrowsRightLeftIcon className="h-5 w-5" /> Transferir entre cuentas
                     </button>}
+                    {canReport && <div className="grid grid-cols-2 gap-2 sm:flex">
+                        <button type="button" disabled={reportDisabled} onClick={() => void report('excel')} className="ui-button ui-button-secondary"><DocumentArrowDownIcon className="h-5 w-5" aria-hidden="true" />{reportBusy === 'excel' ? 'Generando…' : 'Excel'}</button>
+                        <button type="button" disabled={reportDisabled} onClick={() => void report('pdf')} className="ui-button ui-button-secondary"><DocumentArrowDownIcon className="h-5 w-5" aria-hidden="true" />{reportBusy === 'pdf' ? 'Generando…' : 'PDF'}</button>
+                        <button type="button" disabled={reportDisabled} onClick={() => void report('print')} className="ui-button ui-button-secondary col-span-2"><PrinterIcon className="h-5 w-5" aria-hidden="true" />Imprimir PDF</button>
+                    </div>}
                 </div>
             </div>
 
@@ -513,7 +555,7 @@ export default function CajaChica() {
             </details>
 
 
-            <FilterBar collapsibleOnDesktop activeFilterCount={[searchTerm, tipoFilter, estadoFilter, cuentaFilter].filter(Boolean).length} context={`Período: ${String(selectedMonth).padStart(2, '0')}/${selectedYear} · ${estadoFilter ? 'Reversiones y anulados' : 'Todos los estados'}`} query={searchTerm} onQueryChange={setSearchTerm} resultCount={total} resultCountLabel={estadoFilter ? { singular: 'corrección', plural: 'correcciones' } : undefined} placeholder="Buscar concepto..." onClear={() => { const [year, month] = currentMonthInput().split('-').map(Number); setSearchTerm(""); setTipoFilter(""); setEstadoFilter(""); setCuentaFilter(""); setSelectedYear(year); setSelectedMonth(month); }}>
+            <FilterBar collapsibleOnDesktop activeFilterCount={[searchTerm, tipoFilter, estadoFilter, cuentaFilter, selectedDay].filter(Boolean).length} context={`${selectedDay ? `Día: ${formatDate(selectedDate)}` : `Período: ${String(selectedMonth).padStart(2, '0')}/${selectedYear}`} · ${estadoFilter ? 'Reversiones y anulados' : 'Todos los estados'}`} query={searchTerm} onQueryChange={setSearchTerm} resultCount={total} resultCountLabel={estadoFilter ? { singular: 'corrección', plural: 'correcciones' } : undefined} placeholder="Buscar concepto..." onClear={clearAllFilters}>
                 <div className="flex flex-wrap items-center gap-3">
                 {/* Período */}
                 <div className="flex flex-wrap items-center gap-2">
@@ -521,16 +563,26 @@ export default function CajaChica() {
                     <AppSelect
                         ariaLabel="Mes"
                         value={String(selectedMonth)}
-                        onChange={(value) => setSelectedMonth(Number(value))}
+                        onChange={(value) => { setSelectedMonth(Number(value)); setSelectedDay(''); }}
                         options={["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"].map((label, index) => ({ value: String(index + 1), label }))}
                         className="w-24"
                     />
                     <AppSelect
                         ariaLabel="Año"
                         value={String(selectedYear)}
-                        onChange={(value) => setSelectedYear(Number(value))}
+                        onChange={(value) => { setSelectedYear(Number(value)); setSelectedDay(''); }}
                         options={[2024, 2025, 2026, 2027].map(year => ({ value: String(year), label: String(year) }))}
                         className="w-28"
+                    />
+                    <AppSelect
+                        ariaLabel="Día"
+                        value={selectedDay}
+                        onChange={setSelectedDay}
+                        options={[
+                            { value: '', label: 'Todos los días' },
+                            ...Array.from({ length: daysInMonth(selectedYear, selectedMonth) }, (_, index) => ({ value: String(index + 1), label: `Día ${index + 1}` }))
+                        ]}
+                        className="w-44"
                     />
                 </div>
 
@@ -571,15 +623,17 @@ export default function CajaChica() {
                 />
                 </div>
             </FilterBar>
+            {estadoFilter && <p className="text-sm text-gray-600">Las correcciones incluyen el movimiento original y su reversión, aunque tengan fechas distintas.</p>}
             {cardsError && <p role="alert" className="text-sm text-red-700">{cardsError}</p>}
             {cuentaFilter.startsWith('TARJETA') && <p className="ui-panel p-3 text-sm font-semibold" aria-label="Gastos de las tarjetas filtradas">Gastos vigentes de la selección: {formatCurrency(cardTotals.ARS, 'ARS')} · {formatCurrency(cardTotals.USD, 'USD')}</p>}
             <ActiveFilterChips filters={[
                 ...(searchTerm ? [{ key: 'q', label: `Búsqueda: ${searchTerm}`, onRemove: () => setSearchTerm('') }] : []),
                 ...(tipoFilter ? [{ key: 'tipo', label: `Tipo: ${tipoFilter === 'INGRESO' ? 'Ingresos' : 'Egresos'}`, onRemove: () => setTipoFilter('') }] : []),
                 ...(estadoFilter ? [{ key: 'estado', label: 'Reversiones y anulados', onRemove: () => setEstadoFilter('') }] : []),
+                ...(selectedDay ? [{ key: 'dia', label: `Día: ${formatDate(selectedDate)}`, onRemove: () => setSelectedDay('') }] : []),
                 ...(cuentaFilter ? [{ key: 'cuenta', label: `Cuenta: ${cuentaFilter === 'CAJA' ? 'Caja' : cuentaFilter === 'BANCO' ? 'Todos los bancos' : cuentaFilter.startsWith('TARJETA') ? cards.find(card => `TARJETA:${card.id}` === cuentaFilter) ? cardLabel(cards.find(card => `TARJETA:${card.id}` === cuentaFilter)!) : 'Todas las tarjetas' : cuentasBancarias.find(cuenta => `BANCO:${cuenta.id}` === cuentaFilter) ? `${cuentasBancarias.find(cuenta => `BANCO:${cuenta.id}` === cuentaFilter)!.banco} — ${cuentasBancarias.find(cuenta => `BANCO:${cuenta.id}` === cuentaFilter)!.nombre}` : 'Banco'}`, onRemove: () => setCuentaFilter('') }] : []),
-                ...(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}` !== currentMonthInput() ? [{ key: 'periodo', label: `Período: ${String(selectedMonth).padStart(2, '0')}/${selectedYear}`, onRemove: () => { const [year, month] = currentMonthInput().split('-').map(Number); setSelectedYear(year); setSelectedMonth(month); } }] : [])
-            ]} onClearAll={() => { const [year, month] = currentMonthInput().split('-').map(Number); setSearchTerm(''); setTipoFilter(''); setEstadoFilter(''); setCuentaFilter(''); setSelectedYear(year); setSelectedMonth(month); }} />
+                ...(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}` !== currentMonthInput() ? [{ key: 'periodo', label: `Período: ${String(selectedMonth).padStart(2, '0')}/${selectedYear}`, onRemove: () => { const [year, month] = currentMonthInput().split('-').map(Number); setSelectedYear(year); setSelectedMonth(month); setSelectedDay(''); } }] : [])
+            ]} onClearAll={clearAllFilters} />
 
             {/* Table */}
             <div className="ui-panel overflow-hidden min-h-[300px]">

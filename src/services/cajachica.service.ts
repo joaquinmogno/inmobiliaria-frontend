@@ -1,9 +1,32 @@
-import api from './api';
+import api, { openAuthenticatedPdf } from './api';
+import { binaryResponse, downloadResponse } from './authenticated-files';
 import type { Moneda } from '../utils/currency';
 import type { CashFinancialMetrics } from './reportes.service';
 import type { CuentaBancaria } from './cuentas-bancarias.service';
 
 export type CuentaCaja = 'CAJA' | 'BANCO';
+
+export interface CashMovementFilters {
+    tipo?: string;
+    cuenta?: string;
+    search?: string;
+    mes?: number;
+    anio?: number;
+    estado?: 'REVERSIONES';
+    dia?: number;
+}
+
+const movementParams = (filters: CashMovementFilters): Record<string, string | number> => {
+    const { cuenta, ...values } = filters;
+    const params: Record<string, string | number> = {};
+    Object.entries(values).forEach(([key, value]) => { if (value !== undefined && value !== '') params[key] = value; });
+    if (cuenta?.startsWith('TARJETA:')) params.tarjetaId = cuenta.slice('TARJETA:'.length);
+    else if (cuenta?.startsWith('BANCO:')) params.cuentaBancariaId = cuenta.slice('BANCO:'.length);
+    else if (cuenta) params.cuenta = cuenta;
+    return params;
+};
+const reportEndpoint = (format: 'excel' | 'pdf', filters: CashMovementFilters) =>
+    `/cajachica/reportes/${format}?${new URLSearchParams(Object.entries(movementParams(filters)).map(([key, value]) => [key, String(value)]))}`;
 
 export interface PersonalMovementCopy {
     id: number;
@@ -148,19 +171,17 @@ export interface CierreCaja {
 export const cajachicaService = {
     duplicar: (movimientoId: number, destino: 'TEODORO' | 'DANIEL') =>
         api.post<{ copia: PersonalMovementCopy; creada: boolean }>(`/cajachica/${movimientoId}/duplicar/${destino.toLowerCase()}`, {}),
-    getAll: async (page: number = 1, limit: number = 50, tipo?: string, cuenta?: string, search?: string, mes?: number, anio?: number, estado?: 'REVERSIONES') => {
-        const params: any = { page, limit };
-        if (tipo) params.tipo = tipo;
-        if (cuenta?.startsWith('TARJETA:')) params.tarjetaId = cuenta.slice('TARJETA:'.length);
-        else if (cuenta?.startsWith('BANCO:')) params.cuentaBancariaId = cuenta.slice('BANCO:'.length);
-        else if (cuenta) params.cuenta = cuenta;
-        if (search) params.search = search;
-        if (mes) params.mes = mes;
-        if (anio) params.anio = anio;
-        if (estado) params.estado = estado;
-        
+    getAll: async (page: number = 1, limit: number = 50, tipo?: string, cuenta?: string, search?: string, mes?: number, anio?: number, estado?: 'REVERSIONES', dia?: number) => {
+        const params = { page, limit, ...movementParams({ tipo, cuenta, search, mes, anio, estado, dia }) };
         return api.get<CajaChicaResponse>('/cajachica', { params });
     },
+
+    export: async (format: 'excel' | 'pdf', filters: CashMovementFilters) => {
+        const response = await binaryResponse(reportEndpoint(format, filters));
+        const period = filters.anio && filters.mes ? `-${filters.anio}-${String(filters.mes).padStart(2, '0')}${filters.dia ? `-${String(filters.dia).padStart(2, '0')}` : ''}` : '';
+        await downloadResponse(response, `gestion-financiera${period}.${format === 'excel' ? 'xlsx' : 'pdf'}`);
+    },
+    printPdf: (filters: CashMovementFilters) => openAuthenticatedPdf(reportEndpoint('pdf', filters)),
 
     getSummary: async (mes: number, anio: number) =>
         api.get<CajaChicaSummary>('/cajachica/resumen', { params: { mes: String(mes), anio: String(anio) } }),
