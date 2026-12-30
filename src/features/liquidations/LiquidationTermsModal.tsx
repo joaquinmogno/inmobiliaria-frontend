@@ -1,3 +1,4 @@
+import NumericInput from '../../components/NumericInput';
 import { useState, type FormEvent } from 'react';
 import { DialogTitle } from '@headlessui/react';
 import { Modal as Dialog, ModalBackdrop as DialogBackdrop, ModalPanel as DialogPanel } from '../../components/Modal';
@@ -30,6 +31,7 @@ export default function LiquidationTermsModal({ mode, liquidacion, canEditContra
     const update = contract?.actualizaciones?.find(item => item.fechaVigencia?.slice(0, 7) === liquidacion.periodo.slice(0, 7));
     const canUpdateContract = canEditContracts && !finalMonth && (due || Boolean(update));
     const [scope, setScope] = useState<RentUpdateInput['alcance']>(canUpdateContract ? 'DESDE_PERIODO' : 'SOLO_PERIODO');
+    const [amountValid, setAmountValid] = useState(true);
     const [rent, setRent] = useState(Number(liquidacion.montoAlquilerBase));
     const [percentage, setPercentage] = useState(String(liquidacion.porcentajeHonorarios ?? 5));
     const [reason, setReason] = useState('');
@@ -54,7 +56,7 @@ export default function LiquidationTermsModal({ mode, liquidacion, canEditContra
         ? addMonthsToDateInput(scheduledFrom, Math.max(1, Math.floor(monthsBetween / frequency) + 1) * frequency)
         : '';
     const close = () => { if (!saving) onClose(); };
-    const valid = (isRent ? validRent : validRate) && ownerPreview >= 0 && reason.trim().length >= 5
+    const valid = amountValid && (isRent ? validRent : validRate) && ownerPreview >= 0 && reason.trim().length >= 5
         && (!isRent || scope !== 'DESDE_PERIODO' || Boolean(suggestedNextDate || nextDate));
 
     const submit = async (event: FormEvent) => {
@@ -81,7 +83,7 @@ export default function LiquidationTermsModal({ mode, liquidacion, canEditContra
                 <form id="liquidation-terms-form" onSubmit={event => void submit(event)} className="modal-scroll flex-1 space-y-4 px-5 py-4">
                     {isRent ? <>
                         <p className="text-sm text-gray-700">Ingresá el alquiler mensual completo actualizado. El valor vigente está precargado y podés reemplazarlo manualmente.</p>
-                        <div><label htmlFor="liquidation-rent-amount" className="text-sm font-bold text-gray-800">Alquiler mensual completo ({liquidacion.moneda})</label><input id="liquidation-rent-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={rent || ''} onChange={event => setRent(Number(event.target.value))} required className={inputClass} /></div>
+                        <div><label htmlFor="liquidation-rent-amount" className="text-sm font-bold text-gray-800">Alquiler mensual completo ({liquidacion.moneda})</label><NumericInput id="liquidation-rent-amount" min="0.01" value={rent || ''} onChange={setRent} onValidityChange={setAmountValid} required className={inputClass} /></div>
                         <p className="text-xs text-gray-600">Ejemplo: si pasa de $1.500.000 a $1.550.000, ingresá $1.550.000.</p>
                         <label className="block text-sm font-bold text-gray-800">Aplicar cambio a<select value={scope} onChange={event => setScope(event.target.value as RentUpdateInput['alcance'])} className={inputClass}>
                             <option value="SOLO_PERIODO">Solo esta liquidación (excepción manual)</option>
@@ -94,17 +96,17 @@ export default function LiquidationTermsModal({ mode, liquidacion, canEditContra
                             : <label className="block text-sm font-bold text-gray-800">Próxima actualización<input type="date" required value={nextDate} onChange={event => setNextDate(event.target.value)} min={addMonthsToDateInput(`${liquidacion.periodo.slice(0, 7)}-01`, 1)} className={inputClass} /></label>)}
                     </> : <>
                         <p className="text-sm text-gray-700">El porcentaje se aplica al alquiler completo de {formatCurrency(Number(liquidacion.montoAlquilerBase), liquidacion.moneda)} y se descuenta del neto del propietario.</p>
-                        <label className="block text-sm font-bold text-gray-800">Porcentaje acordado (%)<input type="number" min="0" max="100" step="0.01" required value={percentage} onChange={event => setPercentage(event.target.value)} className={inputClass} /></label>
+                        <label className="block text-sm font-bold text-gray-800">Porcentaje acordado (%)<NumericInput min="0" max="100" required value={percentage} onChange={value => setPercentage(String(value))} onValidityChange={setAmountValid} className={inputClass} /></label>
                     </>}
                     <label className="block text-sm font-bold text-gray-800">Motivo del cambio<textarea value={reason} onChange={event => setReason(event.target.value)} required minLength={5} maxLength={1000} rows={2} placeholder={isRent ? 'Ej.: actualización según IPC o acuerdo del período' : 'Ej.: porcentaje acordado en el contrato'} className={`${inputClass} py-2`} /></label>
-                    <div aria-live="polite" className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-950">
+                    {amountValid && <div aria-live="polite" className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-950">
                         <p className="mb-2 font-semibold">Vista previa · {liquidacion.moneda}</p>
                         <p className="flex justify-between gap-3">Alquiler completo <strong>{formatCurrency(isRent ? rent : Number(liquidacion.montoAlquilerBase), liquidacion.moneda)}</strong></p>
                         <p className="mt-1 flex justify-between gap-3">Honorarios <strong>{formatCurrency(fee, liquidacion.moneda)}</strong></p>
                         <p className="mt-2 flex justify-between gap-3 border-t border-indigo-200 pt-2">Neto propietario <strong>{formatCurrency(ownerPreview, liquidacion.moneda)}</strong></p>
                         <p className="mt-2 text-xs">Incluye los otros conceptos de esta moneda. Los importes en otra moneda conservan su saldo.</p>
                         {ownerPreview < 0 && <p role="alert" className="mt-2 font-bold text-red-800">El neto del propietario debe ser mayor o igual a cero.</p>}
-                    </div>
+                    </div>}
                 </form>
                 <div className="flex shrink-0 justify-end gap-2 border-t border-gray-100 px-5 py-4">
                     <button type="button" disabled={saving} onClick={close} className="min-h-[var(--ui-control-height)] rounded-xl border border-gray-300 px-4 text-sm font-bold text-gray-700">Cancelar</button>

@@ -443,7 +443,7 @@ export const liquidacionesService = {
     },
     crearAjuste: async (id: number, data: {
         tipo: 'CREDITO' | 'DEBITO'; concepto: string; motivo: string;
-        montoInquilino: number; montoPropietario: number;
+        montoInquilino: number; montoPropietario: number; expectedVersion?: number;
         destinoCredito?: 'DEVOLUCION' | 'SALDO_A_FAVOR' | 'COMPENSACION';
         liquidacionDestinoId?: number;
         fechaDevolucion?: string;

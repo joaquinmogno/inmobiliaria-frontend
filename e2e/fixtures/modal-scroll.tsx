@@ -79,11 +79,11 @@ function Harness() {
         case 'fees': return <HonorariosModal {...common} currentMonto={25000} currentPorcentaje={5} />;
         case 'reversal': return <ReversalModal {...common} title="Anular movimiento" description={'Motivo y consecuencias de la anulación. '.repeat(12)} onConfirm={done} />;
         case 'lifecycle': return <PlanLifecycleModal {...common} plan={{ id: 1, concepto: 'Acuerdo de prueba', montoTotal: 50000, cuotas: [] } as any} action="REPROGRAMAR" onConfirm={done} />;
-        case 'adjustment': return <LiquidationAdjustmentModal {...common} moneda="ARS" tenantTotal={500000} tenantPaid={500000} debtTargets={[]} />;
+        case 'adjustment': return <LiquidationAdjustmentModal {...common} onSave={async () => {}} liquidacionId={1} summary={{ moneda: 'ARS', totalIngresos: 500000, totalDescuentos: 0, netoACobrar: 500000, montoPropietario: 475000, cobradoInquilino: 500000, creditoAplicadoInquilino: 0, saldoInquilino: 0, pagadoPropietario: 0, saldoPropietario: 475000, capitalPropioExpuesto: 0 }} debtTargets={[]} />;
         case 'liquidation-contract': return <LiquidationContractModal contractId={1} onClose={close} />;
         case 'exception': return <ExceptionReviewDialog row={{ contratoId: 1, propiedad: sampleContract.propiedad, problemas: Array.from({ length: 12 }, (_, index) => ({ codigo: String(index), mensaje: `Observación de prueba ${index}`, accion: 'REVISAR_CONTRATO' })), cuotasVencidas: [] } as any} busy={false} canCreate onClose={close} onGenerate={done} onDismiss={done} />;
         case 'person-details': return <PersonDetailsModal {...common} person={{ id: 1, nombreCompleto: 'Persona de prueba', estado: 'ACTIVO', roles: [] } as unknown as Persona} canEdit onEdit={noop} />;
-        case 'tenant-credit': return <TenantCreditApplicationModal {...common} onApply={noop} creditId={1} saldo={10000} moneda="ARS" debtTargets={[]} />;
+        case 'tenant-credit': return <TenantCreditApplicationModal {...common} onApply={async () => {}} creditId={1} saldo={10000} moneda="ARS" debtTargets={[]} />;
         case 'confirmation': return <ConfirmationModal {...common} title="Confirmar operación" message={'Descripción de la operación. '.repeat(35)} onConfirm={noop} />;
         case 'reauthentication': return <><button onClick={() => window.dispatchEvent(new Event('reauthentication-required'))}>Abrir popup</button><ReauthenticationDialog /></>;
         case 'tenant-payment': return <PaymentModal {...common} suggestedAmount={500000} installments={Array.from({ length: 8 }, (_, index) => ({ id: index + 1, numeroCuota: index + 1, concepto: `Cuota ${index + 1}`, saldo: 1000, total: 1000 }))} />;

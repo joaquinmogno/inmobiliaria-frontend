@@ -1,28 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-async function setup(page: Page, confirm = true) {
-  const { INTEGRATION_ADMIN_EMAIL: email, INTEGRATION_ADMIN_PASSWORD: password } = process.env;
-  if (!email || !password) throw new Error('Definí INTEGRATION_ADMIN_EMAIL e INTEGRATION_ADMIN_PASSWORD para la base de prueba.');
-  await page.goto('/login');
-  await page.getByPlaceholder('ejemplo@correo.com').fill(email);
-  await page.getByPlaceholder('••••••••').fill(password);
-  const login = page.waitForResponse(r => r.url().endsWith('/api/auth/login'));
-  await page.getByRole('button', { name: /Ingresar a mi cuenta/ }).click();
-  const { csrfToken } = await (await login).json();
-  await expect(page).toHaveURL(/\/home$/);
-  const api = async (path: string, method = 'GET', data?: unknown) => {
-    const result = await page.evaluate(async ({ path, method, data, csrfToken }) => {
-      const response = await fetch(`/api${path}`, { method, credentials: 'include', headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken, 'Idempotency-Key': crypto.randomUUID() }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
-      return { status: response.status, data: await response.json() };
-    }, { path, method, data, csrfToken });
-    expect(result.status, JSON.stringify(result.data)).toBeLessThan(300); return result.data;
-  };
-  const name = `Reintento ${Date.now()}`;
-  const contract = await api('/contratos', 'POST', { propiedad: { direccion: name }, propietarios: [{ nombreCompleto: `Dueño ${name}` }], inquilinos: [{ nombreCompleto: `Inquilino ${name}` }], fechaInicio: '2026-01-01', fechaFin: '2028-12-31', montoAlquiler: 100000, moneda: 'ARS', porcentajeHonorarios: 0, requiereActualizacion: false });
-  const liq = await api('/liquidaciones', 'POST', { contratoId: contract.id, periodo: '2026-11-01' });
-  if (confirm) await api(`/liquidaciones/${liq.id}/confirmar`, 'PATCH', { expectedVersion: liq.version });
-  return { api, contract, liq };
-}
+import { test, expect } from '@playwright/test';
+import { setup } from './fixtures/financial';
 
 test('un conflicto de confirmación informa el problema y recupera el estado vigente', async ({ page }) => {
   const { liq } = await setup(page, false);
@@ -82,7 +59,8 @@ for (const kind of ['inquilino', 'propietario'] as const) {
     await expect(amount).toBeDisabled();
     release!();
     await expect(dialog.getByRole('button', { name: 'Verificar envío pendiente' })).toBeVisible();
-    expect(Number(kind === 'inquilino' ? (await amount.inputValue()).replaceAll('.', '').replace(',', '.') : await amount.inputValue())).toBe(10000.50);
+    await expect(amount).toHaveValue('10.000,50');
+    expect(JSON.parse(bodies[0]).monto).toBe(10000.50);
     // This lookup works even when there is no local pending operation on this device.
     await dialog.getByText(kind === 'inquilino' ? 'Mis cobros de esta liquidación' : 'Mis entregas de esta liquidación').click();
     const recent = dialog.locator('details[open]');

@@ -16,6 +16,11 @@ export function pendingFinancialRequest(endpoint: string, scope = 'global'): Pen
     return JSON.parse(sessionStorage.getItem(pendingStorageKey(endpoint, scope)) || 'null');
 }
 
+// Only a positive server lookup can release the original key after a lost response.
+export function confirmFinancialRequest(endpoint: string, key: string) {
+    if (pendingFinancialRequest(endpoint)?.key === key) sessionStorage.removeItem(pendingStorageKey(endpoint, 'global'));
+}
+
 function fingerprint(body: string) {
     const payload = JSON.parse(body);
     delete payload.expectedVersion;

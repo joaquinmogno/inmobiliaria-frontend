@@ -1,3 +1,4 @@
+import NumericInput from '../../components/NumericInput';
 import { useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import PaymentModal from '../../components/PaymentModal';
@@ -33,7 +34,7 @@ function AllocationForm({ period, viewedId, onChanged }: { period: RentAccountPe
         <fieldset disabled={busy} className="space-y-3">
             {parts.map(p => <label key={`${p.tipo}:${p.id}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="min-w-0">{p.descripcion} · {formatDate(p.fecha)} · {formatCurrencyWithCents(p.maximoAlquiler, period.moneda)} disponibles para imputar</span>
-                <span className="flex items-center gap-2">Alquiler<input aria-label={`Alquiler de ${p.tipo.toLowerCase()} ${p.id}`} className="w-32 rounded border border-gray-300 bg-white p-2" type="number" min="0" max={p.maximoAlquiler} step="0.01" required value={values[`${p.tipo}:${p.id}`] ?? ''} onChange={event => setValues(current => ({ ...current, [`${p.tipo}:${p.id}`]: event.target.value }))} /></span>
+                <span className="flex items-center gap-2">Alquiler<NumericInput aria-label={`Alquiler de ${p.tipo.toLowerCase()} ${p.id}`} className="w-32 rounded border border-gray-300 bg-white p-2" min="0" max={p.maximoAlquiler} required value={values[`${p.tipo}:${p.id}`] ?? ''} onChange={value => setValues(current => ({ ...current, [`${p.tipo}:${p.id}`]: String(value) }))} /></span>
             </label>)}
             <label className="block text-sm">Motivo de la imputación<input required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} className="mt-1 w-full rounded border border-gray-300 bg-white p-2" /></label>
             <button className="ui-button ui-button-secondary" type="submit">{busy ? 'Guardando…' : 'Guardar imputaciones'}</button>

@@ -10,6 +10,8 @@ interface NumericInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElem
   containerClassName?: string;
   icon?: React.ReactNode;
   decimalPlaces?: 0 | 2;
+  amountLimit?: number;
+  onEmpty?: () => void;
 }
 
 export default function NumericInput({
@@ -22,18 +24,22 @@ export default function NumericInput({
   icon,
   style,
   decimalPlaces = 2,
+  amountLimit,
+  onEmpty,
   onBlur,
   ...props
 }: NumericInputProps) {
   const [display, setDisplay] = useState<{ text: string; cursor: number | null }>(() => ({ text: formatNumber(value), cursor: null }));
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const manualGrouping = useRef(false);
   const lastEmitted = useRef<number | undefined>(undefined);
   const generatedId = useId();
   const inputId = props.id || generatedId;
 
   useEffect(() => {
     if (value !== "" && lastEmitted.current !== undefined && Number(value) === lastEmitted.current) return;
+    manualGrouping.current = false;
     lastEmitted.current = undefined;
     setDisplay({ text: formatNumber(value), cursor: null });
     setError("");
@@ -49,7 +55,7 @@ export default function NumericInput({
 
   const validate = (rawValue: string) => {
     if (rawValue === "") return { value: 0, error: "" };
-    const parsed = parseNumber(decimalPlaces > 0 && rawValue.endsWith(',') ? rawValue.slice(0, -1) : rawValue, decimalPlaces);
+    const parsed = parseNumber(decimalPlaces > 0 && rawValue.endsWith(',') ? rawValue.slice(0, -1) : rawValue, decimalPlaces, amountLimit);
     if (parsed.error) return parsed;
     const number = parsed.value!;
     const minimum = Number(props.min ?? 0);
@@ -67,7 +73,7 @@ export default function NumericInput({
     const typing = inputType === 'insertText' && data?.length === 1;
 
     // Backspace/Delete next to an automatic dot removes the adjacent digit.
-    if (deleting && display.text[cursor] === '.' && rawValue === display.text.slice(0, cursor) + display.text.slice(cursor + 1)) {
+    if (deleting && !manualGrouping.current && display.text[cursor] === '.' && rawValue === display.text.slice(0, cursor) + display.text.slice(cursor + 1)) {
       const digit = inputType === 'deleteContentBackward' ? cursor - 1 : cursor;
       if (/\d/.test(rawValue[digit] || '')) {
         rawValue = rawValue.slice(0, digit) + rawValue.slice(digit + 1);
@@ -75,14 +81,19 @@ export default function NumericInput({
       }
     }
 
-    // Accept the decimal key on numeric keyboards as a comma. All other dots
-    // already displayed by this field are grouping, including while regrouping.
-    if (typing && data === '.') rawValue = rawValue.slice(0, cursor - 1) + ',' + rawValue.slice(cursor);
+    // An explicit dot can start a group (1.000) or a decimal (1.50).
+    // Keep the literal separator until blur so the third digit disambiguates it.
+    // A dot after an automatically grouped integer (1.234) is a decimal key.
+    if ((!typing && !deleting) || !rawValue.includes('.')) manualGrouping.current = false;
+    if (typing && data === '.' && !manualGrouping.current) {
+      if (/^-?\d{1,3}\.$/.test(rawValue)) manualGrouping.current = true;
+      else rawValue = rawValue.slice(0, cursor - 1) + ',' + rawValue.slice(cursor);
+    }
     const editingFormattedValue = /^-?(?:\d{1,3}(?:\.\d{3})*)?(?:,\d*)?$/.test(display.text);
     const normalized = (typing || deleting) && editingFormattedValue
       ? rawValue.replaceAll('.', '')
       : normalizeNumberInput(rawValue);
-    const text = formatNumberInput(normalized);
+    const text = manualGrouping.current ? rawValue : formatNumberInput(normalized);
     const result = validate(text);
 
     // Count editable characters to keep the caret beside the same digit when
@@ -95,14 +106,15 @@ export default function NumericInput({
       if (text[position] !== '.') count++;
       position++;
     }
-    setDisplay({ text, cursor: cursor === rawValue.length ? text.length : position });
+    setDisplay({ text, cursor: manualGrouping.current ? cursor : cursor === rawValue.length ? text.length : position });
     const message = result.error || "";
     setError(message);
     e.currentTarget.setCustomValidity(message);
     onValidityChange?.(e.currentTarget.validity.valid);
     if (!message && result.value !== undefined) {
       lastEmitted.current = result.value;
-      onChange(result.value);
+      if (text === "" && onEmpty) onEmpty();
+      else onChange(result.value);
     }
   };
 
@@ -133,7 +145,10 @@ export default function NumericInput({
           onChange={handleChange}
           onBlur={event => {
             const result = validate(event.currentTarget.value);
-            if (!result.error && event.currentTarget.value.trim() && result.value !== undefined) setDisplay({ text: formatNumber(result.value), cursor: null });
+            if (!result.error && event.currentTarget.value.trim() && result.value !== undefined) {
+              manualGrouping.current = false;
+              setDisplay({ text: formatNumber(result.value), cursor: null });
+            }
             onBlur?.(event);
           }}
         />

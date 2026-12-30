@@ -67,7 +67,10 @@ const getCookie = (name: string) => {
 };
 
 function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    if ((options.method === 'PUT' && /^\/pagos\/cuenta-alquiler\/\d+\/imputaciones$/.test(endpoint)) || (options.method === 'POST' && /^\/liquidaciones\/(?:contrato\/\d+\/anticipos|anticipos\/\d+\/anular|\d+\/cobros-propietario(?:\/\d+\/anular)?)$/.test(endpoint)) || (endpoint === '/pagos' && options.method === 'POST') || (/^\/liquidaciones\/\d+\/pagar-propietario$/.test(endpoint) && options.method === 'PATCH')) {
+    const keyedPost = /^\/(?:pagos|liquidaciones\/(?:contrato\/\d+\/anticipos|anticipos\/\d+\/anular|\d+\/cobros-propietario(?:\/\d+\/anular)?|\d+\/ajustes|creditos-inquilino\/\d+\/aplicar))$/;
+    if ((options.method === 'PUT' && /^\/pagos\/cuenta-alquiler\/\d+\/imputaciones$/.test(endpoint))
+        || (options.method === 'POST' && keyedPost.test(endpoint))
+        || (options.method === 'PATCH' && /^\/liquidaciones\/\d+\/pagar-propietario$/.test(endpoint))) {
         return withFinancialRetry(endpoint, String(options.body), (key, body) => {
             const headers = new Headers(options.headers);
             headers.set('Idempotency-Key', key);

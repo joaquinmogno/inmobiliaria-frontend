@@ -1,3 +1,4 @@
+import NumericInput from '../../components/NumericInput';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
@@ -18,6 +19,7 @@ export default function RentPrepaymentPanel({ contractId, moneda, montoMensual, 
     const [form, setForm] = useState(false);
     const [from, setFrom] = useState((periodo || todayDateInput()).slice(0, 7));
     const [months, setMonths] = useState('6');
+    const [amountValid, setAmountValid] = useState(true);
     const [amount, setAmount] = useState(String(montoMensual));
     const [date, setDate] = useState(todayDateInput());
     const [reference, setReference] = useState('');
@@ -58,11 +60,11 @@ export default function RentPrepaymentPanel({ contractId, moneda, montoMensual, 
             <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-semibold">Primer mes cubierto<input type="month" required value={from} onChange={e => setFrom(e.target.value)} className="ui-field mt-1 w-full" /></label>
                 <label className="text-sm font-semibold">Cantidad de meses<input type="number" required min="1" max="60" step="1" value={months} onChange={e => setMonths(e.target.value)} className="ui-field mt-1 w-full" /></label>
-                <label className="text-sm font-semibold">Importe mensual cubierto ({moneda})<input type="number" required min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className="ui-field mt-1 w-full" /></label>
+                <label className="text-sm font-semibold">Importe mensual cubierto ({moneda})<NumericInput required min="0.01" value={amount} onChange={value => setAmount(String(value))} onValidityChange={setAmountValid} className="ui-field mt-1 w-full" /></label>
                 <label className="text-sm font-semibold">Fecha del pago anticipado<input type="date" required max={todayDateInput()} value={date} onChange={e => setDate(e.target.value)} className="ui-field mt-1 w-full" /></label>
             </div>
             <label className="block text-sm font-semibold">Referencia o aclaración<textarea required maxLength={1000} value={reference} onChange={e => setReference(e.target.value)} className="ui-field mt-1 w-full" placeholder="Por ejemplo: transferencia recibida por el propietario, comprobante…" /></label>
-            <p className="font-semibold text-indigo-900">Total anticipado: {formatCurrencyWithCents(Number(amount) * Number(months), moneda)}</p>
+            <p className="font-semibold text-indigo-900">Total anticipado: {amountValid && Number(months) > 0 ? formatCurrencyWithCents(Math.round(Number(amount) * 100) * Number(months) / 100, moneda) : '—'}</p>
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" required checked={received} onChange={e => setReceived(e.target.checked)} className="mt-1" />El propietario ya recibió este importe. Los honorarios se cobrarán por separado cada mes.</label>
             <FinancialRetryNotice endpoint={endpoint} disabled={busy} onRetry={body => void submit(JSON.parse(body))} />
             <div className="flex flex-wrap gap-2"><button disabled={busy || !received} className="ui-button ui-button-primary">{busy ? 'Guardando…' : 'Guardar anticipo'}</button><button type="button" disabled={busy} onClick={() => setForm(false)} className="ui-button ui-button-secondary">Cancelar</button></div>

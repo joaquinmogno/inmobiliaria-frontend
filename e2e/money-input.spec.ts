@@ -47,7 +47,7 @@ async function setup(page: Page) {
     return { movements, writes };
 }
 
-for (const [input, expected, moneda] of [['150000', 150000, 'ARS'], ['5000000', 5000000, 'ARS'], ['5000000,25', 5000000.25, 'USD'], ['1000,50', 1000.5, 'ARS'], ['1000.50', 1000.5, 'USD'], ['0,01', 0.01, 'ARS']] as const) {
+for (const [input, expected, moneda] of [['1.000', 1000, 'ARS'], ['1.000,50', 1000.5, 'USD'], ['5.000.000,25', 5000000.25, 'ARS'], ['150000', 150000, 'ARS'], ['5000000', 5000000, 'ARS'], ['5000000,25', 5000000.25, 'USD'], ['1000,50', 1000.5, 'ARS'], ['1000.50', 1000.5, 'USD'], ['0,01', 0.01, 'ARS']] as const) {
     test(`Caja conserva ${input} ${moneda} al confirmar, enviar y recargar`, async ({ page }) => {
         const state = await setup(page);
         await page.goto('/cajachica');
@@ -70,7 +70,9 @@ for (const [input, expected, moneda] of [['150000', 150000, 'ARS'], ['5000000', 
         expect(state.movements[0].monto).toBe(expected);
         expect(state.movements[0].moneda).toBe(moneda);
         await page.reload();
-        await expect(page.getByRole('cell', { name: `+${formatCurrency(expected, moneda)}`, exact: true })).toBeVisible();
+        const displayedAmount = `+${formatCurrency(expected, moneda)}`;
+        const row = page.getByRole('row').or(page.getByRole('article')).filter({ hasText: 'Prueba centavos' });
+        await expect(row.getByText(displayedAmount, { exact: true })).toBeVisible();
     });
 }
 

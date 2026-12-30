@@ -126,7 +126,7 @@ test('editar el alquiler precargado envía el importe completo y muestra honorar
     const submitted = await openLiquidation(page);
     await page.getByRole('button', { name: 'Editar alquiler', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Editar alquiler' });
-    await expect(dialog.getByLabel('Alquiler mensual completo (ARS)')).toHaveValue('1500000');
+    await expect(dialog.getByLabel('Alquiler mensual completo (ARS)')).toHaveValue('1.500.000');
     await dialog.getByLabel('Alquiler mensual completo (ARS)').fill('1550000');
     await expect(dialog.getByText('$77.500', { exact: true })).toBeVisible();
     await expect(dialog.getByText('$1.472.500', { exact: true })).toBeVisible();
@@ -160,7 +160,7 @@ test('un error al guardar conserva la edición y permite reintentar', async ({ p
     await dialog.getByLabel('Motivo del cambio').fill('Acuerdo con centavos');
     await dialog.getByRole('button', { name: 'Guardar y recalcular' }).click();
     await expect(page.getByText('La liquidación cambió mientras estabas trabajando')).toBeVisible();
-    await expect(dialog.getByLabel('Alquiler mensual completo (ARS)')).toHaveValue('1550000.50');
+    await expect(dialog.getByLabel('Alquiler mensual completo (ARS)')).toHaveValue('1.550.000,50');
     await expect(dialog.getByRole('button', { name: 'Guardar y recalcular' })).toBeEnabled();
 });
 

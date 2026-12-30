@@ -1,3 +1,4 @@
+import { pendingFinancialRequest } from '../services/financial-retry';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import RentPrepaymentPanel from '../features/liquidations/RentPrepaymentPanel';
 import RentAccountPanel from '../features/liquidations/RentAccountPanel';
@@ -38,7 +39,6 @@ import { formatDate, formatDateTime, formatMonthYear } from "../utils/date";
 import {
     getOwnerNetAmount,
     getCurrencySummaries,
-    getTenantPaidTotal,
     getPeriodCurrencySummaries,
     getTenantRemainingBalance,
     isLiquidationEditable
@@ -143,6 +143,7 @@ export default function LiquidacionDetalle() {
     const ownerPaymentHistory = liquidacion.historialPagosPropietario || [];
     const currencySummaries = getCurrencySummaries(liquidacion);
     const contractCurrencySummary = currencySummaries.find(summary => summary.moneda === liquidacion.moneda) || currencySummaries[0];
+    const creditTargets = deudaResumen?.detalle?.filter(row => row.id !== liquidacion.id && row.moneda === liquidacion.moneda && row.deuda > 0) || [];
     const ownerPaid = contractCurrencySummary.pagadoPropietario;
     const ownerTotal = contractCurrencySummary.importeAEntregarPropietario ?? contractCurrencySummary.montoPropietario;
     const ownerRemaining = Math.max(0, ownerTotal - ownerPaid);
@@ -173,6 +174,9 @@ export default function LiquidacionDetalle() {
 
     const actions = (
                 <div data-testid="liquidation-primary-actions" className="ui-page-actions min-w-0 lg:ml-auto">
+                    {canAdjustLiquidations && pendingFinancialRequest(`/liquidaciones/${liquidacion.id}/ajustes`) && (
+                        <button type="button" className="ui-button ui-button-secondary" onClick={() => setIsAdjustmentModalOpen(true)}>Revisar ajuste pendiente</button>
+                    )}
                     {canConfirmLiquidations && liquidacion.estado === 'BORRADOR' && (
                         <button
                             onClick={() => void handleConfirmar()}
@@ -708,6 +712,9 @@ export default function LiquidacionDetalle() {
                                     {credit && (
                                         <div className="mt-3 rounded-xl bg-indigo-50 p-3 text-sm text-indigo-950">
                                             {credit.estado === 'DEVUELTO' && <p><span className="font-semibold">Devuelto:</span> {formatCurrency(Number(credit.montoOriginal))}{credit.movimientoDevolucion ? ` por ${credit.movimientoDevolucion.tarjetaDescripcion || credit.movimientoDevolucion.metodoPago}` : ''}.</p>}
+                                            {canAdjustLiquidations && credit.estado === 'APLICADO' && pendingFinancialRequest(`/liquidaciones/creditos-inquilino/${credit.id}/aplicar`) && (
+                                                <button type="button" className="ui-button ui-button-secondary" onClick={() => setCreditToApply({ id: credit.id, saldo: 0 })}>Revisar aplicación pendiente</button>
+                                            )}
                                             {credit.estado === 'APLICADO' && <p><span className="font-semibold">Compensado totalmente:</span> {formatCurrency(Number(credit.montoOriginal))}.</p>}
                                             {credit.estado === 'DISPONIBLE' && <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p><span className="font-semibold">Saldo a favor disponible:</span> {formatCurrency(Number(credit.saldoPendiente))}.</p>{canAdjustLiquidations && <button type="button" onClick={() => setCreditToApply({ id: credit.id, saldo: Number(credit.saldoPendiente) })} className="rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100">Aplicar a otra liquidación</button>}</div>}
                                             {credit.aplicaciones.length > 0 && <p className="mt-2 text-xs text-indigo-800">Aplicaciones: {credit.aplicaciones.map(application => `${formatCurrency(Number(application.monto))} a ${formatPeriod(application.liquidacion.periodo)}`).join(' · ')}</p>}
@@ -842,24 +849,24 @@ export default function LiquidacionDetalle() {
                 onClose={() => setOwnerPaymentToReverse(null)}
                 onConfirm={handleReverseOwnerPayment}
             />
-            <LiquidationAdjustmentModal
-                isOpen={isAdjustmentModalOpen}
+            {isAdjustmentModalOpen && <LiquidationAdjustmentModal
+                isOpen
+                liquidacionId={liquidacion.id}
+                version={liquidacion.version}
                 onClose={() => setIsAdjustmentModalOpen(false)}
                 onSave={handleCreateAdjustment}
-                moneda={liquidacion.moneda}
-                tenantTotal={Number(liquidacion.netoACobrar)}
-                tenantPaid={getTenantPaidTotal(liquidacion)}
-                debtTargets={deudaResumen?.detalle || []}
-            />
-            <TenantCreditApplicationModal
-                isOpen={creditToApply !== null}
+                summary={contractCurrencySummary}
+                debtTargets={creditTargets}
+            />}
+            {creditToApply && <TenantCreditApplicationModal
+                isOpen
                 onClose={() => setCreditToApply(null)}
                 onApply={handleApplyTenantCredit}
-                creditId={creditToApply?.id || null}
-                saldo={creditToApply?.saldo || 0}
+                creditId={creditToApply.id}
+                saldo={creditToApply.saldo}
                 moneda={liquidacion.moneda}
-                debtTargets={deudaResumen?.detalle || []}
-            />
+                debtTargets={creditTargets}
+            />}
             <ReversalModal
                 isOpen={tenantPaymentToReverse !== null}
                 title="Anular cobro del inquilino"

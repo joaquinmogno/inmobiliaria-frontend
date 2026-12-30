@@ -43,6 +43,8 @@ export const getTenantCreditAppliedTotal = (liquidacion: Liquidacion) =>
     liquidacion.aplicacionesCredito?.reduce((total, application) => total + Number(application.monto), 0) || 0;
 
 export const getTenantRemainingBalance = (liquidacion: Liquidacion) =>
+    liquidacion.resumenMonedas?.find(item => item.moneda === liquidacion.moneda)?.saldoInquilino ??
+    liquidacion.resumenOperativo?.saldoInquilino ??
     Math.max(0, Number(liquidacion.netoACobrar) - Number(liquidacion.montoAlquilerAnticipado || 0) - getTenantPaidTotal(liquidacion) - getTenantCreditAppliedTotal(liquidacion));
 
 export const getOwnerNetAmount = (liquidacion: Liquidacion) => {
@@ -65,10 +67,14 @@ export const getCurrencySummaries = (liquidacion: Liquidacion): NonNullable<Liqu
         netoACobrar: Number(liquidacion.netoACobrar || 0),
         montoPropietario: Number(liquidacion.montoPropietario || 0),
         cobradoInquilino: Number(liquidacion.resumenOperativo?.cobradoInquilino ?? getTenantPaidTotal(liquidacion)),
-        creditoAplicadoInquilino: Number(liquidacion.resumenOperativo?.creditoAplicadoInquilino || 0),
+        creditoAplicadoInquilino: Number(liquidacion.resumenOperativo?.creditoAplicadoInquilino ?? getTenantCreditAppliedTotal(liquidacion)),
+        alquilerAnticipado: Number(liquidacion.montoAlquilerAnticipado || 0),
+        honorariosACobrarPropietario: Number(liquidacion.montoAlquilerAnticipado) > 0 ? Number(liquidacion.montoHonorarios) : 0,
+        cobradoPropietario: Number(liquidacion.resumenOperativo?.cobradoPropietario || 0),
+        saldoACobrarPropietario: Number(liquidacion.resumenOperativo?.saldoACobrarPropietario || 0),
         saldoInquilino: getTenantRemainingBalance(liquidacion),
         pagadoPropietario: Number(liquidacion.resumenOperativo?.pagadoPropietario ?? liquidacion.montoPagadoPropietario ?? 0),
-        saldoPropietario: Math.max(0, Number(liquidacion.montoPropietario || 0) - Number(liquidacion.resumenOperativo?.pagadoPropietario ?? liquidacion.montoPagadoPropietario ?? 0)),
+        saldoPropietario: liquidacion.resumenOperativo?.saldoPropietario ?? Math.max(0, getOwnerNetAmount(liquidacion) - Number(liquidacion.montoPagadoPropietario || 0)),
         capitalPropioExpuesto: Number(liquidacion.resumenOperativo?.capitalPropioExpuesto || 0)
     }];
 

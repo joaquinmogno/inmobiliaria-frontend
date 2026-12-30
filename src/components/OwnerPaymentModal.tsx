@@ -1,3 +1,4 @@
+import NumericInput from './NumericInput';
 import RecentOperations from './RecentOperations';
 import type { Liquidacion } from '../services/liquidaciones.service';
 import PaymentContext from './PaymentContext';
@@ -7,7 +8,7 @@ import { Dialog, Transition } from "@headlessui/react";
 import { XMarkIcon, CalendarIcon, CreditCardIcon, ChatBubbleBottomCenterTextIcon } from "@heroicons/react/24/outline";
 import { OUTGOING_PAYMENT_METHOD_OPTIONS, type OutgoingPaymentMethod } from "../services/credit-cards.service";
 import CreditCardSelector from "./CreditCardSelector";
-import { formatCurrency, MONEDA_LABELS, type Moneda } from "../utils/currency";
+import { formatCurrencyWithCents, formatCurrency, MONEDA_LABELS, type Moneda } from "../utils/currency";
 import AppSelect from "./AppSelect";
 import { todayDateInput } from "../utils/date";
 import { isValidBankAlias, isValidCbu, maskCbu, normalizeBankAlias } from "../utils/bankDetails";
@@ -44,6 +45,7 @@ export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOp
     const [tarjetaId, setTarjetaId] = useState("");
     const [comprobante, setComprobante] = useState("");
     const [observaciones, setObservaciones] = useState("");
+    const [amountValid, setAmountValid] = useState(true);
     const [monto, setMonto] = useState<number | "">(suggestedAmount || "");
     const [motivoAdelanto, setMotivoAdelanto] = useState("");
     const [cuentas, setCuentas] = useState<CuentaBancaria[]>([]);
@@ -59,6 +61,7 @@ export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOp
         if (!isOpen) return;
         const preferred = availableCurrencies.find(balance => balance.moneda === moneda) || availableCurrencies[0];
         setMonedaPago(preferred?.moneda || moneda);
+        setAmountValid(true);
         setMonto(preferred?.saldo || '');
         setCuentaBancariaId('');
     }, [isOpen, moneda, suggestedAmount, currencyBalances]);
@@ -71,7 +74,7 @@ export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOp
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (sending.current) return;
-        if (!owner) return;
+        if (!owner || !amountValid || !monto) return;
         if (missingSource) return;
         await savePayment({
             monto: Number(monto),
@@ -174,6 +177,7 @@ export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOp
                                                     const nextCurrency = value as Moneda;
                                                     const nextBalance = availableCurrencies.find(balance => balance.moneda === nextCurrency);
                                                     setMonedaPago(nextCurrency);
+                                                    setAmountValid(true);
                                                     setMonto(nextBalance?.saldo || '');
                                                     setCuentaBancariaId('');
                                                 }}
@@ -187,10 +191,11 @@ export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOp
 
                                     <div>
                                         <label htmlFor="owner-payment-amount" className="block text-xs font-semibold text-gray-600  mb-2">Importe a entregar</label>
-                                        <input id="owner-payment-amount" type="number" inputMode="decimal" min="0.01" max={activeBalance?.saldo} step="0.01" required value={monto} onChange={e => setMonto(e.target.value === '' ? '' : Number(e.target.value))} className="block min-h-[var(--ui-control-height)] w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 font-bold text-gray-900 focus:border-indigo-500 focus:ring-0" />
+                                        <NumericInput key={monedaPago} id="owner-payment-amount" min="0.01" max={activeBalance?.saldo} required value={monto} onChange={setMonto} onValidityChange={setAmountValid} className="block min-h-[var(--ui-control-height)] w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 font-bold text-gray-900 focus:border-indigo-500 focus:ring-0" />
+                                        {amountValid && !!monto && activeBalance && <p className="mt-2 text-sm font-semibold" aria-live="polite">Saldo después de entregar: {formatCurrencyWithCents((Math.round(activeBalance.saldo * 100) - Math.round(monto * 100)) / 100, monedaPago)}</p>}
                                     </div>
 
-                                    {adelantoEstimado > 0 && <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4">
+                                    {amountValid && adelantoEstimado > 0 && <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4">
                                         <p className="font-semibold text-rose-950">Esta entrega incluye {formatCurrency(adelantoEstimado, monedaPago)} de fondos propios.</p>
                                         <p className="mt-1 text-sm text-rose-900">Se registrará como adelanto a recuperar del inquilino. Requiere autorización y motivo.</p>
                                         {!puedeAdelantar && <p className="mt-2 text-sm font-bold text-red-800">Tu usuario no tiene permiso para adelantar fondos propios.</p>}

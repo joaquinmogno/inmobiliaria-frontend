@@ -198,13 +198,18 @@ export const useLiquidationDetailController = (id?: string) => {
     };
     const handleCreateAdjustment = async (data: {
         tipo: 'CREDITO' | 'DEBITO'; concepto: string; motivo: string;
-        montoInquilino: number; montoPropietario: number;
+        montoInquilino: number; montoPropietario: number; expectedVersion?: number;
         destinoCredito?: 'DEVOLUCION' | 'SALDO_A_FAVOR' | 'COMPENSACION';
         liquidacionDestinoId?: number; fechaDevolucion?: string;
         metodoDevolucion?: OutgoingPaymentMethod; tarjetaIdDevolucion?: number; cuentaBancariaIdDevolucion?: number; observacionesDevolucion?: string;
     }) => {
         try { await liquidacionesService.crearAjuste(liquidationId, data); toast.success('Ajuste emitido y registrado'); setIsAdjustmentModalOpen(false); await loadLiquidation(); }
-        catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo emitir el ajuste'); }
+        catch (error) {
+            toast.error(error instanceof Error ? error.message : 'No se pudo emitir el ajuste');
+            if (error instanceof ApiError && ['LIQUIDATION_CHANGED', 'TRANSACTION_CONFLICT'].includes(error.code || '')) {
+                await loadLiquidation(false);
+            }
+        }
     };
 
     const handleApplyTenantCredit = async (data: { creditId: number; liquidacionDestinoId: number; monto: number }) => {

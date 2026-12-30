@@ -224,6 +224,7 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
                                             onChange={(val) => setMonto(val.toString())}
                                             icon={<BanknotesIcon className="w-6 h-6 text-status-accent" />}
                                         />
+                                        {!invalidAmounts.includes('total') && Number(monto) > 0 && Number(monto) <= activeBalance && <p className="mt-2 text-sm font-semibold" aria-live="polite">Saldo después del cobro: {formatCurrencyWithCents((Math.round(activeBalance * 100) - Math.round(Number(monto) * 100)) / 100, monedaPago)}</p>}
                                     </div>
 
                                     {assigningRent && <div>

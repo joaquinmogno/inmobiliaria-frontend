@@ -59,12 +59,13 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
     };
 
     const monthlyRent = Number(formData.montoAlquiler);
+    const [rateValid, setRateValid] = useState(true);
     const managementFeeRate = Number(formData.porcentajeHonorarios);
     const hasValidMonthlyRent = Number.isFinite(monthlyRent) && monthlyRent > 0;
     const hasValidManagementFeeRate = Number.isFinite(managementFeeRate)
         && managementFeeRate >= 0
         && managementFeeRate <= 100;
-    const monthlyManagementFee = hasValidMonthlyRent && hasValidManagementFeeRate
+    const monthlyManagementFee = rateValid && hasValidMonthlyRent && hasValidManagementFeeRate
         ? monthlyRent * managementFeeRate / 100
         : null;
 
@@ -122,16 +123,16 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
             <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
                 <label htmlFor="contract-management-fee-rate" className="block text-sm font-bold text-indigo-950">Honorarios mensuales de gestión (%)</label>
                 <p className="mt-1 text-xs text-indigo-900">Los abona siempre el propietario. Se calculan únicamente sobre el alquiler mensual vigente y se descuentan de su liquidación.</p>
-                <input
+                <NumericInput
                     {...validation.inputProps('contract-management-fee-rate')}
                     name="porcentajeHonorarios"
-                    type="number"
                     required
                     min="0"
                     max="100"
-                    step="0.01"
                     value={formData.porcentajeHonorarios}
-                    onChange={event => setFormData(current => ({ ...current, porcentajeHonorarios: event.target.value, pagaHonorarios: 'PROPIETARIO' }))}
+                    onValidityChange={setRateValid}
+                    onEmpty={() => setFormData(current => ({ ...current, porcentajeHonorarios: '' }))}
+                    onChange={value => setFormData(current => ({ ...current, porcentajeHonorarios: String(value), pagaHonorarios: 'PROPIETARIO' }))}
                     className="mt-3 min-h-[var(--ui-control-height)] w-full max-w-40 rounded-lg border border-indigo-200 bg-white px-3 text-sm font-bold text-gray-900"
                 />
                 <FieldError id="contract-management-fee-rate" message={validation.errors['contract-management-fee-rate']} />

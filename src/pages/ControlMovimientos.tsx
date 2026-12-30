@@ -145,6 +145,7 @@ function MovementControlPage({ ambito }: { ambito: MovementControlScope }) {
             </div>
         </header>
 
+        {canCreate && !editor && service.pending() && <button type="button" className="ui-button ui-button-secondary" onClick={() => setEditor({ record: null })}>Revisar movimiento pendiente</button>}
         <FilterBar collapsibleOnMobile activeFilterCount={activeFilterCount} query={filters.search || ''} onQueryChange={value => change('search', value)} onClear={clearFilters} searchLabel="Buscar por detalle, cuenta u observaciones" searchMaxLength={255} placeholder="Ej.: luz, oficina, banco…" context={<>Período: {formatMonthYear(`${filters.periodo}-01`)}</>} toolbar={<>
             <div className="grid min-w-0 grid-cols-1 gap-2 sm:w-[24rem] sm:grid-cols-2">
                 <label className="block text-xs font-medium text-slate-700">Mes<input type="month" min="1900-01" max="2100-12" value={filters.periodo} onChange={event => { if (event.target.value) change('periodo', event.target.value); }} className={internalInputClass} /></label>

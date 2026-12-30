@@ -29,7 +29,7 @@ export function normalizeNumberInput(value: string): string {
 
 export type ParsedNumber = { value: number; error?: never } | { error: string; value?: never };
 
-export function parseNumber(value: string, decimalPlaces = 2): ParsedNumber {
+export function parseNumber(value: string, decimalPlaces = 2, limit = MAX_MONEY_AMOUNT): ParsedNumber {
   const input = value.trim();
   // Dots group thousands in es-AR. An ungrouped decimal point is also accepted.
   const plain = /^-?\d+(?:[.,]\d+)?$/;
@@ -43,8 +43,8 @@ export function parseNumber(value: string, decimalPlaces = 2): ParsedNumber {
     return { error: decimalPlaces === 0 ? "Ingresá un número entero." : "Usá coma y hasta dos decimales para los centavos." };
   }
   const number = Number(canonical);
-  if (!Number.isFinite(number) || Math.abs(number) > MAX_MONEY_AMOUNT) {
-    return { error: "El valor no puede superar 99.999.999,99." };
+  if (!Number.isFinite(number) || Math.abs(number) > limit) {
+    return { error: `El valor no puede superar ${formatNumber(limit)}.` };
   }
   return { value: number };
 }

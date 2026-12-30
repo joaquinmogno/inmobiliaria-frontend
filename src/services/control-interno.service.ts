@@ -1,3 +1,4 @@
+import { confirmFinancialRequest, pendingFinancialRequest, withFinancialRetry } from './financial-retry';
 import api, { openAuthenticatedPdf, type PaginationMeta } from './api';
 import { binaryResponse, downloadResponse } from './authenticated-files';
 import type { Moneda } from '../utils/currency';
@@ -68,6 +69,11 @@ export interface InternalMovementInput {
 
 export const internalQueryString = (filters: InternalFilters) => new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined && value !== '') as Array<[string, string]>).toString();
 
+interface InternalSubmission {
+    data: InternalMovementInput;
+    files: Array<{ name: string; size: number }>;
+}
+
 function createInternalControlService(slug: 'control-interno' | 'teodoro' | 'daniel') {
     const basePath = `/${slug}`;
     const reportFilename = slug === 'control-interno' ? 'finanzas-ricardo' : slug;
@@ -75,11 +81,23 @@ function createInternalControlService(slug: 'control-interno' | 'teodoro' | 'dan
         cardScope: (slug === 'control-interno' ? 'INTERNO' : slug === 'teodoro' ? 'TEODORO' : 'DANIEL') as 'INTERNO' | 'TEODORO' | 'DANIEL',
         list: (filters: InternalFilters, page: number) => api.get<InternalList>(basePath, { params: { ...filters, page, limit: 25 } }),
         options: () => api.get<InternalOptions>(`${basePath}/opciones`),
+        pending: () => {
+            const pending = pendingFinancialRequest(basePath);
+            return pending ? { key: pending.key, ...JSON.parse(pending.body) as InternalSubmission } : null;
+        },
+        verify: async (key: string) => {
+            const result = await api.get<{ registrada: boolean }>(`${basePath}/operacion`, { headers: { 'Idempotency-Key': key }, cache: 'no-store' });
+            if (result.registrada) confirmFinancialRequest(basePath, key);
+            return result.registrada;
+        },
         create: (data: InternalMovementInput, files: File[]) => {
             const form = new FormData();
             Object.entries(data).forEach(([key, value]) => { if (value !== undefined) form.append(key, value); });
             files.forEach(file => form.append('comprobantes', file));
-            return api.post<InternalMovement>(basePath, form);
+            // Store metadata only. The API checks the contents of each attachment.
+            const attempt: InternalSubmission = { data, files: files.map(({ name, size }) => ({ name, size })) };
+            return withFinancialRetry(basePath, JSON.stringify(attempt), key =>
+                api.post<InternalMovement>(basePath, form, { headers: { 'Idempotency-Key': key } }));
         },
         update: (id: number, version: number, data: InternalMovementInput) => api.put<InternalMovement>(`${basePath}/${id}`, { ...data, version }),
         attach: (record: InternalMovement, files: File[]) => {
