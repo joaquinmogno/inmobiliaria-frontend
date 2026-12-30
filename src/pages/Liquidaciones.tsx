@@ -1,5 +1,6 @@
 import ContextHelp from '../components/ContextHelp';
 import PageHeader from '../components/PageHeader';
+import { currentMonthInput } from '../utils/date';
 import { useSearchParams } from 'react-router-dom';
 import LiquidationHistory from '../features/liquidations/LiquidationHistory';
 import MonthlyLiquidationWorkspace from '../features/liquidations/MonthlyLiquidationWorkspace';
@@ -11,7 +12,11 @@ export default function Liquidaciones() {
   const selectView = (nextView: 'MES' | 'HISTORIAL') => {
     if (view === nextView) return;
     // Los estados de trabajo y los del historial son filtros distintos.
-    setSearchParams(nextView === 'HISTORIAL' ? { view: 'HISTORIAL' } : {});
+    const next = new URLSearchParams(searchParams);
+    ['q', 'periodo', 'estado'].forEach(key => next.delete(key));
+    if (nextView === 'HISTORIAL') next.set('view', nextView);
+    else ['view', 'propiedadId', 'inquilinoId', 'propietarioId', 'moneda', 'vencidas', 'soloDeuda', 'pendientePropietario', 'adelantos', 'conCuotas'].forEach(key => next.delete(key));
+    setSearchParams(next);
   };
 
   return <div className="ui-page">
@@ -27,7 +32,7 @@ export default function Liquidaciones() {
     } />
 
     {view === 'MES'
-      ? <MonthlyLiquidationWorkspace key={searchParams.get('periodo') || ''} />
+      ? <MonthlyLiquidationWorkspace key={searchParams.get('periodo') || currentMonthInput()} />
       : <LiquidationHistory />}
   </div>;
 }

@@ -74,6 +74,7 @@ export default function MonthlyLiquidationWorkspace() {
   const filter = Object.hasOwn(labels, state) ? state as OperationalState : 'TODAS';
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
+    next.set('periodo', period);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next, { replace: true });
