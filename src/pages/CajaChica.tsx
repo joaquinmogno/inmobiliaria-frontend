@@ -105,6 +105,8 @@ export default function CajaChica() {
     const listRequest = useRef(0);
     const [loadError, setLoadError] = useState('');
     const [isLoading, setIsLoading] = useState(true);
+    const [showReports, setShowReports] = useState(false);
+    const [showBalances, setShowBalances] = useState(false);
     const [reportBusy, setReportBusy] = useState('');
     const [selectedMovement, setSelectedMovement] = useState<MovimientoCaja | null>(null);
     const [movementForAttachments, setMovementForAttachments] = useState<MovimientoCaja | null>(null);
@@ -438,22 +440,23 @@ export default function CajaChica() {
                     <h1 className="ui-title">Gestión Financiera</h1>
                     <ContextHelp label="Ayuda de gestión financiera"><p>Caja por fecha real de movimiento. Los saldos se muestran al cierre del período elegido.</p><p>Excel, PDF e impresión incluyen todos los movimientos que coinciden con los filtros, aunque el listado tenga varias páginas. Los totales del reporte corresponden a esa selección, separados por moneda.</p></ContextHelp>
                 </div>
-                <div className="ui-page-actions">
-                    {canCreate && <button type="button" onClick={() => setCardsOpen(true)} className="ui-button ui-button-secondary">Tarjetas</button>}
+                <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+                    {canCreate && <button type="button" onClick={() => setCardsOpen(true)} className="ui-button ui-button-secondary max-sm:px-1">Tarjetas</button>}
                     {canCreate && <button
                         disabled={busy || !!pending} onClick={() => { setFormError(''); setIsModalOpen(true); }}
-                        className="ui-button ui-button-primary w-full sm:w-auto"
+                        className="ui-button ui-button-primary col-span-3 max-sm:order-first"
                     >
                         <PlusIcon className="w-5 h-5" />
                         Nuevo Movimiento
                     </button>}
                     {canCreate && <button
                         disabled={busy || !!pending} onClick={() => { setFormError(''); setIsTransferModalOpen(true); }}
-                        className="ui-button ui-button-secondary w-full sm:w-auto"
+                        aria-label="Transferir entre cuentas" className="ui-button ui-button-secondary max-sm:px-1"
                     >
-                        <ArrowsRightLeftIcon className="h-5 w-5" /> Transferir entre cuentas
+                        <ArrowsRightLeftIcon className="hidden h-5 w-5 sm:block" /> Transferir<span className="hidden sm:inline">entre cuentas</span>
                     </button>}
-                    {canReport && <div className="grid grid-cols-2 gap-2 sm:flex">
+                    {canReport && <button type="button" aria-expanded={showReports} aria-controls="cash-reports" onClick={() => setShowReports(open => !open)} className="ui-button ui-button-secondary px-1 sm:hidden">Exportar</button>}
+                    {canReport && <div id="cash-reports" className={(showReports ? 'grid' : 'hidden') + ' col-span-3 grid-cols-2 gap-2 sm:flex'}>
                         <button type="button" disabled={reportDisabled} onClick={() => void report('excel')} className="ui-button ui-button-secondary"><DocumentArrowDownIcon className="h-5 w-5" aria-hidden="true" />{reportBusy === 'excel' ? 'Generando…' : 'Excel'}</button>
                         <button type="button" disabled={reportDisabled} onClick={() => void report('pdf')} className="ui-button ui-button-secondary"><DocumentArrowDownIcon className="h-5 w-5" aria-hidden="true" />{reportBusy === 'pdf' ? 'Generando…' : 'PDF'}</button>
                         <button type="button" disabled={reportDisabled} onClick={() => void report('print')} className="ui-button ui-button-secondary col-span-2"><PrinterIcon className="h-5 w-5" aria-hidden="true" />Imprimir PDF</button>
@@ -465,12 +468,83 @@ export default function CajaChica() {
                 <p className="min-w-0 break-words">Envío sin confirmar · {pending.type} · {pending.data.concepto} · {formatCurrency(pending.data.monto, pending.data.moneda)}. Verificá el resultado antes de volver a registrar.</p>
                 <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={verifyPending}>Verificar envío pendiente</button>
             </div>}
+            <FilterBar collapsibleOnDesktop toolbar={
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <AppSelect
+                        ariaLabel="Mes"
+                        value={String(selectedMonth)}
+                        onChange={(value) => { setSelectedMonth(Number(value)); setSelectedDay(''); }}
+                        options={["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"].map((label, index) => ({ value: String(index + 1), label }))}
+                        className="w-full sm:w-24"
+                    />
+                    <AppSelect
+                        ariaLabel="Año"
+                        value={String(selectedYear)}
+                        onChange={(value) => { setSelectedYear(Number(value)); setSelectedDay(''); }}
+                        options={Array.from(new Set([2024, 2025, 2026, 2027, initialYear - 1, initialYear, initialYear + 1, selectedYear])).sort((a, b) => a - b).map(year => ({ value: String(year), label: String(year) }))}
+                        className="w-full sm:w-28"
+                    />
+                </div>
+            } activeFilterCount={[searchTerm, tipoFilter, estadoFilter, cuentaFilter, selectedDay].filter(Boolean).length} context={`${selectedDay ? `Día: ${formatDate(selectedDate)}` : `Período: ${String(selectedMonth).padStart(2, '0')}/${selectedYear}`} · ${estadoFilter ? 'Reversiones y anulados' : 'Todos los estados'}`} query={searchTerm} onQueryChange={setSearchTerm} resultCount={total} resultCountLabel={estadoFilter ? { singular: 'corrección', plural: 'correcciones' } : undefined} placeholder="Buscar concepto..." onClear={clearAllFilters}>
+                <div className="flex flex-wrap items-center gap-3">
+                    <AppSelect
+                        ariaLabel="Día"
+                        value={selectedDay}
+                        onChange={setSelectedDay}
+                        options={[
+                            { value: '', label: 'Todos los días' },
+                            ...Array.from({ length: daysInMonth(selectedYear, selectedMonth) }, (_, index) => ({ value: String(index + 1), label: `Día ${index + 1}` }))
+                        ]}
+                        className="w-44"
+                    />
+
+                <AppSelect
+                    ariaLabel="Tipo de movimiento"
+                    value={tipoFilter}
+                    onChange={setTipoFilter}
+                    options={[
+                        { value: "", label: "Todos los tipos" },
+                        { value: "INGRESO", label: "Entradas" },
+                        { value: "EGRESO", label: "Egresos" }
+                    ]}
+                    className="w-full sm:w-44"
+                />
+                <AppSelect
+                    ariaLabel="Estado del movimiento"
+                    value={estadoFilter}
+                    onChange={(value) => setEstadoFilter(value === 'REVERSIONES' ? 'REVERSIONES' : '')}
+                    options={[
+                        { value: '', label: 'Todos los estados' },
+                        { value: 'REVERSIONES', label: 'Reversiones y anulados' }
+                    ]}
+                    className="w-full sm:w-52"
+                />
+                <AppSelect
+                    ariaLabel="Cuenta o tarjeta"
+                    value={cuentaFilter}
+                    onChange={setCuentaFilter}
+                    options={[
+                        { value: "", label: "Todas las cuentas" },
+                        { value: "CAJA", label: "Caja" },
+                        { value: "BANCO", label: "Todos los bancos" },
+                        { value: "TARJETA", label: "Todas las tarjetas" },
+                        ...cards.map(card => ({ value: `TARJETA:${card.id}`, label: `${cardLabel(card)}${card.activa ? '' : ' (inactiva)'}` })),
+                        ...cuentasBancarias.map(cuenta => ({ value: `BANCO:${cuenta.id}`, label: `${cuenta.banco} — ${cuenta.nombre}${cuenta.activa ? '' : ' (inactiva)'}` }))
+                    ]}
+                    className="w-full sm:w-44"
+                />
+                </div>
+            </FilterBar>
             {summaryFailed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-900">
                 <p>No se pudieron cargar los saldos de {formatMonthYear(selectedPeriod)}.</p>
                 <button type="button" className="ui-button ui-button-secondary" onClick={refreshSummary}>Reintentar</button>
             </div>}
             {meta === undefined && <p role="status" className="sr-only">Cargando saldos…</p>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Saldos por moneda" aria-busy={meta === undefined}>
+            <button type="button" aria-expanded={showBalances} aria-controls="cash-balances" onClick={() => setShowBalances(open => !open)}
+                className="ui-button ui-button-secondary w-full justify-between sm:hidden">
+                Saldos de {formatMonthYear(selectedPeriod)}<span aria-hidden="true">{showBalances ? '−' : '+'}</span>
+            </button>
+            <div id="cash-balances" className={(showBalances ? 'grid' : 'hidden') + ' grid-cols-1 gap-3 sm:grid sm:grid-cols-2'} aria-label="Saldos por moneda" aria-busy={meta === undefined}>
                 {(['ARS', 'USD'] as Moneda[]).map(moneda => {
                     const totals = meta?.totalesPorMoneda?.[moneda];
                     const money = (amount: number | undefined) => amount === undefined ? '—' : formatCurrency(amount, moneda);
@@ -479,7 +553,7 @@ export default function CajaChica() {
                             <h2 className="text-sm font-semibold text-indigo-800">{moneda}</h2>
                             <p className="text-xs text-gray-600">Saldo acumulado al cierre · {String(selectedMonth).padStart(2, '0')}/{selectedYear}: <strong className="text-gray-950">{money(totals?.balance)}</strong></p>
                         </div>
-                        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                        <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-sm min-[375px]:grid-cols-2 max-[374px]:[&>div]:flex max-[374px]:[&>div]:flex-wrap max-[374px]:[&>div]:justify-between">
                             <div><dt className="text-xs text-gray-600">Efectivo: </dt><dd className="font-medium text-slate-900">{money(totals?.balanceCaja)}</dd></div>
                             <div><dt className="text-xs text-gray-600">Banco: </dt><dd className="font-medium text-slate-900">{money(totals?.balanceBanco)}</dd></div>
                             <div><dt className="text-xs text-gray-600">Ingresos del mes: </dt><dd className="font-medium text-slate-900">{money(totals?.totalIngresos)}</dd></div>
@@ -492,10 +566,10 @@ export default function CajaChica() {
             </div>
             </header>
 
-            <details aria-labelledby="cash-closing-title" className="ui-panel p-3">
+            <details aria-labelledby="cash-closing-title" className="ui-panel group p-3">
                 <summary className="cursor-pointer text-sm font-semibold text-gray-900">
-                    <span id="cash-closing-title">Cierres por cuenta y moneda</span> · Período {formatMonthYear(selectedPeriod)}
-                    <span className="ml-2 inline-flex flex-wrap gap-2 font-normal text-slate-600">{closingTargets.length} cuentas / monedas · {closingTargets.filter(target => getCashClosing(target)?.estado === 'CERRADO').length} cerradas · {closingTargets.filter(target => getCashClosing(target)?.estado === 'REABIERTO').length} reabiertas · {closingTargets.filter(target => !getCashClosing(target)).length} abiertas</span>
+                    <span id="cash-closing-title">Cierres por cuenta y moneda</span><span className="hidden group-open:inline sm:inline"> · Período {formatMonthYear(selectedPeriod)}</span>
+                    <span className="ml-2 hidden flex-wrap gap-2 font-normal group-open:inline-flex sm:inline-flex text-slate-600">{closingTargets.length} cuentas / monedas · {closingTargets.filter(target => getCashClosing(target)?.estado === 'CERRADO').length} cerradas · {closingTargets.filter(target => getCashClosing(target)?.estado === 'REABIERTO').length} reabiertas · {closingTargets.filter(target => !getCashClosing(target)).length} abiertas</span>
                 </summary>
                 <p className="mt-3 text-sm text-gray-600">Cada conciliación bloquea únicamente los movimientos de esa cuenta, moneda y período.</p>
                 <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -537,74 +611,7 @@ export default function CajaChica() {
             </details>
 
 
-            <FilterBar collapsibleOnDesktop activeFilterCount={[searchTerm, tipoFilter, estadoFilter, cuentaFilter, selectedDay].filter(Boolean).length} context={`${selectedDay ? `Día: ${formatDate(selectedDate)}` : `Período: ${String(selectedMonth).padStart(2, '0')}/${selectedYear}`} · ${estadoFilter ? 'Reversiones y anulados' : 'Todos los estados'}`} query={searchTerm} onQueryChange={setSearchTerm} resultCount={total} resultCountLabel={estadoFilter ? { singular: 'corrección', plural: 'correcciones' } : undefined} placeholder="Buscar concepto..." onClear={clearAllFilters}>
-                <div className="flex flex-wrap items-center gap-3">
-                {/* Período */}
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-gray-600 uppercase tracking-widest">Período:</span>
-                    <AppSelect
-                        ariaLabel="Mes"
-                        value={String(selectedMonth)}
-                        onChange={(value) => { setSelectedMonth(Number(value)); setSelectedDay(''); }}
-                        options={["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"].map((label, index) => ({ value: String(index + 1), label }))}
-                        className="w-24"
-                    />
-                    <AppSelect
-                        ariaLabel="Año"
-                        value={String(selectedYear)}
-                        onChange={(value) => { setSelectedYear(Number(value)); setSelectedDay(''); }}
-                        options={[2024, 2025, 2026, 2027].map(year => ({ value: String(year), label: String(year) }))}
-                        className="w-28"
-                    />
-                    <AppSelect
-                        ariaLabel="Día"
-                        value={selectedDay}
-                        onChange={setSelectedDay}
-                        options={[
-                            { value: '', label: 'Todos los días' },
-                            ...Array.from({ length: daysInMonth(selectedYear, selectedMonth) }, (_, index) => ({ value: String(index + 1), label: `Día ${index + 1}` }))
-                        ]}
-                        className="w-44"
-                    />
-                </div>
 
-                <AppSelect
-                    ariaLabel="Tipo de movimiento"
-                    value={tipoFilter}
-                    onChange={setTipoFilter}
-                    options={[
-                        { value: "", label: "Todos los tipos" },
-                        { value: "INGRESO", label: "Entradas" },
-                        { value: "EGRESO", label: "Egresos" }
-                    ]}
-                    className="w-full sm:w-44"
-                />
-                <AppSelect
-                    ariaLabel="Estado del movimiento"
-                    value={estadoFilter}
-                    onChange={(value) => setEstadoFilter(value === 'REVERSIONES' ? 'REVERSIONES' : '')}
-                    options={[
-                        { value: '', label: 'Todos los estados' },
-                        { value: 'REVERSIONES', label: 'Reversiones y anulados' }
-                    ]}
-                    className="w-full sm:w-52"
-                />
-                <AppSelect
-                    ariaLabel="Cuenta o tarjeta"
-                    value={cuentaFilter}
-                    onChange={setCuentaFilter}
-                    options={[
-                        { value: "", label: "Todas las cuentas" },
-                        { value: "CAJA", label: "Caja" },
-                        { value: "BANCO", label: "Todos los bancos" },
-                        { value: "TARJETA", label: "Todas las tarjetas" },
-                        ...cards.map(card => ({ value: `TARJETA:${card.id}`, label: `${cardLabel(card)}${card.activa ? '' : ' (inactiva)'}` })),
-                        ...cuentasBancarias.map(cuenta => ({ value: `BANCO:${cuenta.id}`, label: `${cuenta.banco} — ${cuenta.nombre}${cuenta.activa ? '' : ' (inactiva)'}` }))
-                    ]}
-                    className="w-full sm:w-44"
-                />
-                </div>
-            </FilterBar>
             {estadoFilter && <p className="text-sm text-gray-600">Las correcciones incluyen el movimiento original y su reversión, aunque tengan fechas distintas.</p>}
             {cardsError && <p role="alert" className="text-sm text-red-700">{cardsError}</p>}
             {cuentaFilter.startsWith('TARJETA') && !isLoading && !loadError
@@ -855,7 +862,7 @@ export default function CajaChica() {
                     <DialogPanel data-modal-panel className="ui-modal-enter flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-h-[90dvh] sm:rounded-2xl">
                         <div className="shrink-0 px-6 py-4 border-b border-gray-100 flex justify-between items-center">
                             <DialogTitle as="h3" className="text-lg font-bold text-gray-900">Nuevo Movimiento Manual</DialogTitle>
-                            <button type="button" aria-label="Cerrar ventana" onClick={() => setIsModalOpen(false)} className="text-gray-600 hover:text-gray-600 cursor-pointer">✕</button>
+                            <button type="button" aria-label="Cerrar ventana" onClick={() => setIsModalOpen(false)} className="ui-icon-button min-w-11">✕</button>
                         </div>
                         <form id="cash-movement-form" ref={formRef} onSubmit={handleCreate} className="modal-scroll flex-1 p-5 sm:p-6 space-y-4">
                             <FormError message={formError} />
@@ -916,6 +923,7 @@ export default function CajaChica() {
                                 <LocalizedFilePicker
                                     id="cash-movement-attachments"
                                     label="Comprobantes (opcional)"
+                                    accumulate
                                     accept={ATTACHMENT_ACCEPT}
                                     formatsLabel={ATTACHMENT_FORMATS_LABEL}
                                     selectedFiles={formData.comprobantes}
@@ -929,7 +937,7 @@ export default function CajaChica() {
                                         {formData.comprobantes.map((file, index) => (
                                             <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
                                                 <span className="min-w-0 truncate font-medium text-gray-700">{file.name}</span>
-                                                <button type="button" onClick={() => removePendingAttachment(index, 'new')} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Quitar ${file.name}`}>
+                                                <button type="button" onClick={() => removePendingAttachment(index, 'new')} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Quitar ${file.name}`}>
                                                     <XMarkIcon className="h-4 w-4" />
                                                 </button>
                                             </li>
@@ -955,7 +963,7 @@ export default function CajaChica() {
                                 <h3 id="cash-movement-attachments-title" className="text-lg font-bold text-gray-900">Comprobantes del movimiento</h3>
                                 <p className="mt-1 truncate text-sm text-content-muted">{movementForAttachments.concepto}</p>
                             </div>
-                            <button type="button" onClick={() => { setMovementForAttachments(null); setPendingAttachments([]); }} className="ml-4 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100" aria-label="Cerrar comprobantes">
+                            <button type="button" onClick={() => { setMovementForAttachments(null); setPendingAttachments([]); }} className="ml-4 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100" aria-label="Cerrar comprobantes">
                                 <XMarkIcon className="h-5 w-5" />
                             </button>
                         </div>
@@ -986,6 +994,7 @@ export default function CajaChica() {
                                     <LocalizedFilePicker
                                         id="existing-cash-movement-attachments"
                                         label="Agregar comprobantes"
+                                        accumulate
                                         accept={ATTACHMENT_ACCEPT}
                                         formatsLabel={ATTACHMENT_FORMATS_LABEL}
                                         selectedFiles={pendingAttachments}
@@ -1000,7 +1009,7 @@ export default function CajaChica() {
                                             {pendingAttachments.map((file, index) => (
                                                 <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
                                                     <span className="min-w-0 truncate font-medium text-gray-700">{file.name}</span>
-                                                    <button type="button" onClick={() => removePendingAttachment(index, 'existing')} disabled={isUploadingAttachments} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50" aria-label={`Quitar ${file.name}`}>
+                                                    <button type="button" onClick={() => removePendingAttachment(index, 'existing')} disabled={isUploadingAttachments} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50" aria-label={`Quitar ${file.name}`}>
                                                         <XMarkIcon className="h-4 w-4" />
                                                     </button>
                                                 </li>
@@ -1022,7 +1031,7 @@ export default function CajaChica() {
                     <DialogPanel data-modal-panel className="ui-modal-enter flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-h-[90dvh] sm:rounded-2xl">
                         <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-6 py-4">
                             <div><DialogTitle as="h3" className="text-lg font-bold text-gray-900">Transferir entre cuentas</DialogTitle><p className="mt-1 text-xs text-content-muted">Genera un egreso y un ingreso vinculados; el saldo total no cambia.</p></div>
-                            <button type="button" onClick={() => setIsTransferModalOpen(false)} className="text-gray-600 hover:text-gray-900" aria-label="Cerrar">✕</button>
+                            <button type="button" onClick={() => setIsTransferModalOpen(false)} className="ui-icon-button min-w-11" aria-label="Cerrar">✕</button>
                         </div>
                         <form id="cash-transfer-form" onSubmit={handleTransfer} className="modal-scroll flex-1 space-y-4 p-5 sm:p-6">
                             <FormError message={formError} />

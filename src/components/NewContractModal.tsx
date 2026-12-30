@@ -1,7 +1,10 @@
+import ContractReview from '../features/contracts/ContractReview';
+import { useDraftProgress } from '../features/contracts/useDraftProgress';
+import { useMobileLayout } from '../hooks/useMobileLayout';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../utils/permissions';
 import FieldError, { useFieldValidation } from './FieldError';
-import { Fragment, useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { XMarkIcon, BanknotesIcon, MagnifyingGlassIcon, PlusCircleIcon } from "@heroicons/react/24/outline";
 import NumericInput from "./NumericInput";
@@ -42,6 +45,8 @@ import {
 } from "../features/contracts/contract-form.model";
 import ContractPartyFields from "../features/contracts/ContractPartyFields";
 import { cuentasBancariasService, type CuentaBancaria } from "../services/cuentas-bancarias.service";
+
+const steps = ['Partes', 'Condiciones', 'Archivos', 'Revisar'];
 
 interface NewContractModalProps {
     isOpen: boolean;
@@ -92,13 +97,42 @@ export default function NewContractModal({
 
     useEffect(() => { validation.reset(); setFormError(''); }, [isOpen, editingContract?.id]);
 
-    const initializedForm = useRef(false);
+    const mobile = useMobileLayout();
+    const stepped = mobile && !editingContract && !renewingContract;
+    const [step, setStep] = useState(0);
+    const [initializedForm, setInitializedForm] = useState(false);
+    const canSaveDraft = !editingContract && !renewingContract && onSaveDraft;
+    const draftData = buildContractDraftData(formData, selectedProperty, owners, tenants);
+    const pendingFiles = formData.additionalFiles.length + Number(Boolean(formData.file));
+    const progress = useDraftProgress({
+        ready: isOpen && initializedForm,
+        snapshot: JSON.stringify(draftData),
+        pendingFiles,
+        submitting: isSubmitting,
+        onClose,
+        autosave: canSaveDraft ? async () => {
+            await canSaveDraft({
+                datos: draftData, principalFile: null, additionalFiles: [],
+                additionalFilesType: formData.tipoArchivosAdicionales
+            }, draft, () => undefined);
+        } : undefined
+    });
+    const moveTo = (next: number) => {
+        setStep(next);
+        if (formRef.current) formRef.current.scrollTop = 0;
+    };
+    const showField = (field: HTMLElement | null) => {
+        const target = field?.closest<HTMLElement>('[data-step]');
+        if (stepped && target) moveTo(Number(target.dataset.step));
+    };
+
     // Initialize only on opening. Saving metadata or attachments must not reset
     // unsaved edits or clear pending files in this same editing session.
     useEffect(() => {
-        if (!isOpen) { initializedForm.current = false; return; }
-        if (initializedForm.current) return;
-        initializedForm.current = true;
+        if (!isOpen) { setInitializedForm(false); return; }
+        if (initializedForm) return;
+        setInitializedForm(true);
+        setStep(0);
         if (isOpen && editingContract) {
             setSelectedProperty(editingContract.propiedad as any);
             setOwners(editingContract.propietarios.map(p => ({
@@ -147,7 +181,7 @@ export default function NewContractModal({
             setSearchingExistingOwner(false);
             setSearchingExistingTenant(false);
         }
-    }, [isOpen, editingContract, renewingContract, draft]);
+    }, [isOpen, initializedForm, editingContract, renewingContract, draft]);
 
     // Suggest a date only in response to an explicit schedule edit. Restoring
     // a draft must preserve its saved date, including a manually chosen one.
@@ -253,7 +287,7 @@ export default function NewContractModal({
         validation.clear('contract-additional-files');
         setFormData(prev => ({
             ...prev,
-            additionalFiles: [...prev.additionalFiles, ...files],
+            additionalFiles: files,
         }));
     };
 
@@ -294,12 +328,22 @@ export default function NewContractModal({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (isSubmitting) return;
+        if (progress.busy) return;
+        if (stepped && step < 3) { moveTo(step + 1); return; }
+        if (stepped) {
+            const invalid = formRef.current?.querySelector<HTMLInputElement>('input:invalid, textarea:invalid, select:invalid');
+            if (invalid) {
+                showField(invalid);
+                requestAnimationFrame(() => { invalid.focus(); invalid.reportValidity(); });
+                return;
+            }
+        }
         setFormError("");
 
         const validationError = getContractFormIssue(formData, owners, tenants)
             || (editingContract ? getContractPhoneIssue(editingContract, owners, tenants) : null);
         if (validationError) {
+            showField(document.getElementById(validationError.field));
             validation.showErrors({ [validationError.field]: validationError.message });
             return;
         }
@@ -327,14 +371,14 @@ export default function NewContractModal({
     };
 
     const handleSaveDraft = async () => {
-        if (isSubmitting || !onSaveDraft || editingContract || renewingContract) return;
+        if (progress.busy || !canSaveDraft) return;
         const invalidNumber = Array.from(formRef.current?.querySelectorAll<HTMLInputElement>('input') || []).find(input => input.validity.customError);
-        if (invalidNumber) { invalidNumber.reportValidity(); return; }
+        if (invalidNumber) { showField(invalidNumber); requestAnimationFrame(() => invalidNumber.reportValidity()); return; }
         setFormError("");
         setIsSubmitting(true);
         try {
-            await onSaveDraft({
-                datos: buildContractDraftData(formData, selectedProperty, owners, tenants),
+            await canSaveDraft({
+                datos: draftData,
                 principalFile: formData.file,
                 additionalFiles: formData.additionalFiles,
                 additionalFilesType: formData.tipoArchivosAdicionales
@@ -345,6 +389,7 @@ export default function NewContractModal({
                     additionalFiles: prev.additionalFiles.filter(file => file !== uploaded)
                 }));
             });
+            progress.markSaved();
             toast.success('Borrador guardado. Podés retomarlo cuando quieras.');
         } catch (error) {
             reportError(error, 'No se pudo guardar el borrador');
@@ -391,7 +436,7 @@ export default function NewContractModal({
                             leaveTo="opacity-0 scale-[0.98]"
                         >
                             <Dialog.Panel className="flex max-h-[100dvh] w-full max-w-4xl transform flex-col overflow-hidden rounded-t-2xl bg-white text-left align-middle shadow-xl transition-all sm:max-h-[90dvh] sm:rounded-2xl">
-                                <div className="shrink-0 flex justify-between items-center border-b border-gray-100 p-4 sm:p-5">
+                                <div className="shrink-0 flex justify-between items-center border-b border-gray-100 px-4 py-1 sm:p-5">
                                     <Dialog.Title
                                         as="h3"
                                         className="text-xl font-bold leading-6 text-gray-900"
@@ -399,15 +444,23 @@ export default function NewContractModal({
                                         {editingContract ? 'Editar contrato' : renewingContract ? `Renovar contrato #${renewingContract.id}` : draft ? 'Continuar borrador' : 'Nuevo contrato'}
                                     </Dialog.Title>
                                     <button
-                                        onClick={() => !isSubmitting && onClose()}
-                                        disabled={isSubmitting}
-                                        className="text-gray-600 hover:text-content-muted transition-colors focus:outline-none"
+                                        aria-label="Cerrar contrato"
+                                        onClick={progress.close}
+                                        disabled={progress.busy}
+                                        className="ui-icon-button min-w-11"
                                     >
                                         <XMarkIcon className="w-6 h-6" />
                                     </button>
                                 </div>
 
-                                <form id="contract-form" ref={formRef} onSubmit={handleSubmit} className="modal-scroll flex-1 p-4 sm:p-5 space-y-4">
+                                {stepped && <nav aria-label="Pasos del contrato" className="flex shrink-0 border-b border-gray-200 px-1">
+                                    {steps.map((title, index) => <button type="button" key={title} onClick={() => moveTo(index)}
+                                        aria-label={'Paso ' + (index + 1) + ' · ' + title} aria-current={index === step ? 'step' : undefined}
+                                        className={'min-h-11 grow border-b-2 px-1 text-xs font-semibold ' + (step === index ? 'border-indigo-600 text-indigo-800' : 'border-transparent text-slate-600')}>
+                                        {title}
+                                    </button>)}
+                                </nav>}
+                                <form id="contract-form" noValidate={stepped} ref={formRef} onSubmit={handleSubmit} className="modal-scroll flex-1 p-4 sm:p-5 space-y-4">
                                     <FormError message={formError} />
                                     {renewingContract && (
                                         <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
@@ -415,6 +468,7 @@ export default function NewContractModal({
                                             <p className="mt-1 text-indigo-800">Se copiaron el inmueble, las partes y las condiciones comerciales. Revisá las fechas e importes antes de guardar; no se trasladan liquidaciones, pagos, cuotas ni documentos.</p>
                                         </div>
                                     )}
+                                    <div data-step="0" hidden={stepped && step !== 0} className="space-y-4">
                                     <div><h3 className="text-base font-semibold text-slate-900">Datos principales del contrato</h3></div>
                                     {/* ─── Sección Inmueble ─── */}
                                     <div className="ui-form-section">
@@ -533,6 +587,8 @@ export default function NewContractModal({
                                     </div>
                                     {renewingContract && <p className="mt-2 rounded-lg bg-violet-50 p-3 text-xs text-violet-900">La renovación conserva al mismo inquilino. Si va a ocupar el inmueble otra persona, elegí «Nuevo contrato · otro inquilino» para mantener separados ambos historiales.</p>}
 
+                                    </div>
+                                    <div data-step="1" hidden={stepped && step !== 1} className="space-y-4">
                                     {/* ─── Condiciones Económicas ─── */}
                                     <div className="ui-form-section">
                                         <h4 className="text-sm font-semibold text-indigo-900 mb-3 uppercase tracking-wide">
@@ -936,6 +992,8 @@ export default function NewContractModal({
                                         />
                                     </div>
 
+                                    </div>
+                                    <div data-step="2" hidden={stepped && step !== 2} className="space-y-4">
                                     {/* ─── Archivos ─── */}
                                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                                         <LocalizedFilePicker
@@ -954,6 +1012,7 @@ export default function NewContractModal({
                                             id="contract-additional-files"
                                             errorMessage={validation.errors['contract-additional-files']}
                                             label="Archivos adicionales"
+                                            accumulate
                                             accept={ATTACHMENT_ACCEPT}
                                             formatsLabel={ATTACHMENT_FORMATS_LABEL}
                                             selectedFiles={formData.additionalFiles}
@@ -1041,7 +1100,7 @@ export default function NewContractModal({
                                                         <span className="min-w-0 truncate">{attachment.nombreArchivo} <span className="text-xs text-gray-500">({attachment.tipo === 'CONTRATO_PRINCIPAL' ? 'principal' : attachment.tipo.toLowerCase()})</span></span>
                                                         <button
                                                             type="button"
-                                                            disabled={isSubmitting}
+                                                            disabled={progress.busy}
                                                             onClick={() => void onDeleteDraftAttachment?.(attachment.id)}
                                                             className="shrink-0 text-xs font-semibold text-red-600 hover:text-red-800 disabled:opacity-50"
                                                         >
@@ -1053,35 +1112,46 @@ export default function NewContractModal({
                                         </div>
                                     )}
 
+                                    </div>
+                                    {stepped && step === 3 && <ContractReview data={draftData} draft={draft} principal={formData.file}
+                                        additional={formData.additionalFiles} edit={moveTo} />}
                                 </form>
-                                    {/* ─── Footer Actions ─── */}
-                                    <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-gray-100 bg-white p-4 sm:flex sm:justify-end sm:px-6">
+                                    {canSaveDraft && <div role="status" aria-label="Estado del borrador" className="shrink-0 border-t border-gray-100 bg-slate-50 px-4 py-1 text-xs text-slate-700">
+                                        {progress.saving ? 'Guardando datos…' : progress.failed && progress.changed
+                                            ? 'No se pudo confirmar el guardado automático. Revisá el borrador antes de reintentar.'
+                                            : progress.changed ? 'Cambios pendientes de guardar'
+                                                : draft ? 'Datos guardados a las ' + new Date(draft.fechaActualizacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+                                                    : 'Guardado automático de datos activado'}
+                                        {pendingFiles > 0 && <p className="font-medium text-amber-900">Archivos pendientes ({pendingFiles}). Usá «Guardar borrador» para incluirlos.</p>}
+                                    </div>}
+                                    <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-gray-100 bg-white p-2 sm:p-4 sm:flex sm:justify-end sm:px-6">
                                         <button
                                             type="button"
-                                            onClick={onClose}
-                                            disabled={isSubmitting}
+                                            onClick={progress.close}
+                                            disabled={progress.busy}
                                             className="min-h-[var(--ui-control-height)] flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:flex-none"
                                         >
                                             Cancelar
                                         </button>
-                                        {!editingContract && !renewingContract && onSaveDraft && (
+                                        {canSaveDraft && (
                                             <button
                                                 type="button"
                                                 onClick={handleSaveDraft}
-                                                disabled={isSubmitting}
+                                                disabled={progress.busy}
                                                 className="min-h-[var(--ui-control-height)] flex-1 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 sm:flex-none"
                                             >
                                                 {isSubmitting ? 'Guardando...' : 'Guardar borrador'}
                                             </button>
                                         )}
-                                        <button
+                                        {stepped && step < 3 ? <button key="next" type="button" className="ui-button ui-button-primary col-span-2"
+                                            onClick={() => moveTo(step + 1)}>Siguiente · {steps[step + 1]}</button> : <button key="submit"
                                             type="submit"
                                             form="contract-form"
-                                            disabled={isSubmitting}
+                                            disabled={progress.busy}
                                             className={`ui-button ui-button-primary ${!editingContract && !renewingContract && onSaveDraft ? 'col-span-2' : ''} sm:flex-none`}
                                         >
                                             {isSubmitting ? 'Guardando...' : editingContract ? 'Guardar cambios' : 'Guardar contrato'}
-                                        </button>
+                                        </button>}
                                     </div>
                             </Dialog.Panel>
                         </Transition.Child>

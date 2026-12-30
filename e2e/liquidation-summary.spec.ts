@@ -66,7 +66,8 @@ async function openLiquidation(page: Page, liquidation = sampleLiquidation(), re
         const path = new URL(route.request().url()).pathname;
         let data: unknown = {};
         if (path.endsWith('/auth/me')) data = admin;
-        else if (path.endsWith('/pagos/cuenta-alquiler/10')) data = { contratoId: 1, liquidacionId: 10, periodo: liquidation.periodo, moneda: liquidation.moneda, huella: 'a'.repeat(64), revisar: false, deudaAnterior: 0, saldoMes: 0, totalPendiente: 0, borrador: true, periodos: [] };
+        else if (path.endsWith('/pagos/cuenta-alquiler/10')) data = { contratoId: 1, liquidacionId: 10, periodo: liquidation.periodo, moneda: liquidation.moneda, huella: 'a'.repeat(64), revisar: false, deudaAnterior: 0, saldoMes: 0, totalPendiente: 0, borrador: liquidation.estado === 'BORRADOR', periodos: liquidation.estado === 'CONFIRMADA'
+            ? [{ id: 10, version: 1, periodo: liquidation.periodo, saldo: 1400000, partidas: [] }] : [] };
         else if (path.endsWith('/liquidaciones/10')) data = liquidation;
         else if (path.endsWith('/liquidaciones/10/alquiler') && route.request().method() === 'PATCH') {
             const body = route.request().postDataJSON();
@@ -196,4 +197,36 @@ test('el resumen y la edición son utilizables en móvil con botones accesibles 
     await expect(dialog.getByText('$1.472.500', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Guardar y recalcular' })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('liquidacion-editar-alquiler-movil.png') });
+});
+
+for (const width of [320, 360, 390]) test('contexto de pago, reparto y saldos grandes sin desborde a ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await openLiquidation(page, { ...sampleLiquidation(), estado: 'CONFIRMADA' });
+    const actions = page.getByTestId('liquidation-primary-actions');
+    expect((await page.getByTestId('liquidation-fact-value').first().boundingBox())!.y).toBeLessThan((await actions.boundingBox())!.y);
+    const balance = page.locator('dl').filter({ hasText: 'Neto a entregar' });
+    await expect(balance).toContainText('$1.425.000');
+    expect(await balance.evaluate(dl => [...dl.querySelectorAll('dd')].every(el => el.getBoundingClientRect().right <= dl.getBoundingClientRect().right + 1))).toBe(true);
+    await actions.getByRole('button', { name: 'Registrar pago del inquilino' }).click();
+    const dialog = page.getByRole('dialog');
+    const context = dialog.getByRole('group', { name: 'Datos de la operación' });
+    await expect(context).toContainText('Charcas 4168');
+    await expect(context).toContainText('Alena Murashko');
+    await expect(context).toContainText('octubre');
+    await expect(context).toContainText('Saldo ARS $1.500.000,00');
+    const apply = dialog.getByRole('button', { name: 'Aplicar todo al alquiler' });
+    await expect(apply).toHaveCount(0);
+    await dialog.locator('#tenant-payment-amount').fill('125000,75');
+    await apply.click();
+    await expect(dialog.locator('#rent-part')).toHaveValue('125000.75');
+    await dialog.locator('#rent-part').fill('110000.25');
+    const split = dialog.getByRole('region', { name: 'Distribución del cobro' });
+    await expect(split).toContainText('15.000,50');
+    await dialog.locator('#tenant-payment-observations').focus();
+    await expect(context).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await actions.getByRole('button', { name: /Pagar a Franco/ }).click();
+    await expect(context).toContainText('Franco Sorrentini');
+    await expect(context).toContainText('Saldo ARS $1.425.000,00');
+    await expect(context).toBeInViewport({ ratio: 1 });
 });

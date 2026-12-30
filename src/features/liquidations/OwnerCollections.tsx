@@ -31,7 +31,7 @@ export default function OwnerCollections({ liquidacion, onChanged }: { liquidaci
                 {row.movimientoCaja.comprobante && <p>Referencia: {row.movimientoCaja.comprobante}</p>}{row.movimientoCaja.observaciones && <p>{row.movimientoCaja.observaciones}</p>}{row.motivoAnulacion && <p className="text-red-800">{row.motivoAnulacion}</p>}</div>
             {!row.anuladoEn && hasPermission(user, 'pagos.eliminar') && <button type="button" className="font-semibold text-red-800" onClick={() => setReversal(row.id)}>Anular cobro</button>}
         </div>)}
-        <PaymentModal isOpen={open} onClose={() => setOpen(false)} operationEndpoint={`/liquidaciones/${liquidacion.id}/cobros-propietario`} payerLabel="Cobro al propietario · administración y gastos" moneda={liquidacion.moneda} currencyBalances={balances} targetLabel={`los honorarios y gastos del propietario en esta liquidación`} onSave={async payment => {
+        <PaymentModal liquidacion={liquidacion} ownerCollection isOpen={open} onClose={() => setOpen(false)} operationEndpoint={`/liquidaciones/${liquidacion.id}/cobros-propietario`} payerLabel="Cobro al propietario · administración y gastos" moneda={liquidacion.moneda} currencyBalances={balances} targetLabel={`los honorarios y gastos del propietario en esta liquidación`} onSave={async payment => {
             try {
                 const { cuotasImputadas: _cuotas, ...data } = payment;
                 await rentPrepaymentService.collect(liquidacion.id, data); setOpen(false); await onChanged(); toast.success('Cobro al propietario registrado en caja'); return true;

@@ -1,6 +1,7 @@
 import LiquidationStates from './LiquidationStates';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
-import { getContractUpdateNotice, getLiquidationStatusLabel } from './liquidation-detail.model';
+import type { ReactNode } from 'react';
+import { getLiquidationContext, getContractUpdateNotice, getLiquidationStatusLabel } from './liquidation-detail.model';
 import { settlementStatusLabel, type Liquidacion } from '../../services/liquidaciones.service';
 import { formatCurrency } from '../../utils/currency';
 import { formatDate, formatMonthYear, toDateInputValue } from '../../utils/date';
@@ -9,6 +10,7 @@ import type { RentAccount } from '../../services/pagos.service';
 export type CurrencySummary = NonNullable<Liquidacion['resumenMonedas']>[number];
 
 interface Props {
+    mobileActions?: ReactNode;
     liquidacion: Liquidacion;
     summaries: CurrencySummary[];
     canEdit: boolean;
@@ -17,22 +19,13 @@ interface Props {
     rentAccount?: RentAccount | null;
 }
 
-export default function LiquidationSummary({ liquidacion, summaries, canEdit, onEditRent, onEditFees, rentAccount }: Props) {
+export default function LiquidationSummary({ mobileActions, liquidacion, summaries, canEdit, onEditRent, onEditFees, rentAccount }: Props) {
     const contract = liquidacion.contrato;
-    const property = contract?.propiedad;
     const nextUpdate = toDateInputValue(contract?.fechaProximaActualizacion);
     const contractEnd = toDateInputValue(contract?.fechaFin);
     const updateNotice = getContractUpdateNotice(contract);
     const rentPeriod = rentAccount?.periodos.find(p => p.id === liquidacion.id);
-    const address = [
-        liquidacion.propiedadDireccion || property?.direccion || 'Sin dirección',
-        property?.piso && `Piso ${property.piso}`,
-        property?.departamento && `Depto. ${property.departamento}`
-    ].filter(Boolean).join(' · ');
-    const owner = liquidacion.propietarioNombre || liquidacion.propietarioPago?.nombreCompleto
-        || liquidacion.contrato?.propietarios.find(person => person.esPrincipal)?.persona.nombreCompleto || 'Sin definir';
-    const tenant = liquidacion.inquilinoNombre
-        || liquidacion.contrato?.inquilinos.find(person => person.esPrincipal)?.persona.nombreCompleto || 'Sin definir';
+    const { address, owner, tenant } = getLiquidationContext(liquidacion);
     const moneyClass = 'mt-1 break-words text-lg font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere]';
     const cardClass = 'min-w-0 rounded-md border border-slate-200 p-3';
 
@@ -46,12 +39,20 @@ export default function LiquidationSummary({ liquidacion, summaries, canEdit, on
             </span>
         </div>
         <LiquidationStates ownerAccount={Number(liquidacion.montoAlquilerAnticipado) > 0} documentState={liquidacion.estado} tenantState={liquidacion.estadoCobroInquilino} ownerState={liquidacion.estadoPagoPropietario} closedAt={liquidacion.fechaLiquidacion} closedById={liquidacion.cerradoPorId ?? liquidacion.cerradoPor?.id} className="mt-2" />
-        <dl className="mt-3 grid gap-4 border-y border-slate-100 py-3 text-sm sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_auto]">
+        <dl className="mt-3 grid gap-2 sm:gap-4 border-y border-slate-100 py-3 text-sm sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_auto]">
             <div className="min-w-0"><dt className="text-xs font-bold text-gray-600">Inmueble</dt><dd data-testid="liquidation-fact-value" className="break-words font-semibold text-gray-950">{address}</dd></div>
             <div className="min-w-0"><dt className="text-xs font-bold text-gray-600">Propietario</dt><dd data-testid="liquidation-fact-value" className="break-words font-bold text-gray-900">{owner}</dd></div>
             <div className="min-w-0"><dt className="text-xs font-bold text-gray-600">Inquilino</dt><dd data-testid="liquidation-fact-value" className="break-words font-bold text-gray-900">{tenant}</dd></div>
             <div><dt className="text-xs font-bold text-gray-600">Vencimiento de pago</dt><dd className="font-bold text-gray-900">{formatDate(liquidacion.fechaVencimiento)}</dd></div>
         </dl>
+        {mobileActions && <div className="mt-3 space-y-3 print:hidden">
+            {summaries.map(item => <div key={item.moneda} className="rounded-lg bg-slate-50 p-2 text-sm tabular-nums">
+                <p className="font-semibold text-slate-800">Saldos · {item.moneda}</p>
+                <div className="flex flex-wrap justify-between gap-x-2">Inquilino <strong>{formatCurrency(item.saldoInquilino, item.moneda)}</strong></div>
+                <div className="flex flex-wrap justify-between gap-x-2">Propietario <strong>{formatCurrency(item.saldoPropietario, item.moneda)}</strong></div>
+            </div>)}
+            {mobileActions}
+        </div>}
         <div className="mt-3 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-5">
             <div data-testid="liquidation-summary-card" className={cardClass}>
                 <h2 className="text-xs font-bold text-gray-600">Alquiler mensual</h2>

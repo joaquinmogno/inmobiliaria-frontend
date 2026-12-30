@@ -6,11 +6,11 @@ import EmptyState from '../../components/EmptyState';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../utils/permissions';
 import LoadingState from '../../components/LoadingState';
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLayoutEffect, useMemo } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AppSelect from '../../components/AppSelect';
 import { formatCurrency } from '../../utils/currency';
-import { formatDate, formatMonthYear, todayDateInput } from '../../utils/date';
+import { currentMonthInput, formatDate, formatMonthYear, todayDateInput } from '../../utils/date';
 import { useMonthlyLiquidationWorkspace } from './useMonthlyLiquidationWorkspace';
 import type { LiquidationPreparationRow } from '../../services/liquidaciones.service';
 
@@ -58,12 +58,38 @@ const tone: Record<OperationalState, string> = {
   ANULADA: 'bg-gray-50 text-gray-800 border-gray-200'
 };
 
+// Solo se necesita la última fila abierta, sin guardar búsquedas ni nombres en el dispositivo.
+const positions = new Map<string, { top: number; contractId: number }>();
+
 export default function MonthlyLiquidationWorkspace() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const workspace = useMonthlyLiquidationWorkspace();
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<OperationalState>('TODAS');
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('periodo') ?? '';
+  const period = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : currentMonthInput();
+  const workspace = useMonthlyLiquidationWorkspace(period);
+  const search = params.get('q') ?? '';
+  const state = params.get('estado') ?? '';
+  const filter = Object.hasOwn(labels, state) ? state as OperationalState : 'TODAS';
+  const update = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
+  const setFilter = (value: OperationalState) => update('estado', value === 'TODAS' ? '' : value);
+  useLayoutEffect(() => {
+    const returnPosition = positions.get(location.key);
+    if (!workspace.preparation || !returnPosition) return;
+    const main = document.getElementById('main-content');
+    if (main) {
+      const { top, contractId } = returnPosition;
+      main.scrollTop = top;
+      main.querySelector<HTMLElement>('[data-contract-id="' + contractId + '"]')?.focus({ preventScroll: true });
+    }
+    positions.delete(location.key);
+  }, [location.key, workspace.preparation]);
   const rows = useMemo(() => (workspace.preparation?.data || [])
     .filter(row => matchesFilter(row, filter))
     .filter(row => `${row.propiedad.direccion} ${row.propiedad.piso || ''} ${row.propiedad.departamento || ''}`.toLocaleLowerCase('es-AR').includes(search.trim().toLocaleLowerCase('es-AR')))
@@ -78,22 +104,26 @@ export default function MonthlyLiquidationWorkspace() {
     { label: 'Pendientes de cobro', value: summary.pendientesCobro, filter: 'PENDIENTE_COBRO' },
     { label: 'Pendientes con propietario', value: summary.pendientesPagoPropietario, filter: 'PENDIENTE_PAGO_PROPIETARIO' }
   ] : [];
-  const open = (row: LiquidationPreparationRow) => navigate(`/liquidaciones/contrato/${row.contratoId}?periodo=${workspace.period}`);
+  const open = (row: LiquidationPreparationRow) => {
+    positions.clear();
+    positions.set(location.key, { contractId: row.contratoId, top: document.getElementById('main-content')?.scrollTop ?? 0 });
+    navigate('/liquidaciones/contrato/' + row.contratoId + '?periodo=' + period, { state: { fromMonth: true } });
+  };
 
   return <section aria-labelledby="monthly-workspace-title" className="space-y-3">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-2"><h2 id="monthly-workspace-title" className="ui-section-title">Liquidaciones de {formatMonthYear(`${workspace.period}-01`)}</h2><ContextHelp label="Ayuda de los indicadores del mes"><p>Se cuentan contratos administrados no eliminados que corresponden a {formatMonthYear(`${workspace.period}-01`)} por sus fechas de inicio, fin y entrega de llaves. Incluye borradores, omitidos y casos a revisar; no cuenta propiedades únicas. Los indicadores no cambian al buscar o filtrar.</p><p>Mora al {formatDate(todayDateInput())}: contratos de este listado con liquidaciones confirmadas vencidas y cobro pendiente o parcial, de cualquier período. Los demás indicadores corresponden al mes seleccionado. Cobros y pagos pendientes incluyen parciales; pendientes de liquidar incluye casos listos y a revisar.</p></ContextHelp></div>
-      <input aria-label="Mes de trabajo" type="month" value={workspace.period} onChange={event => workspace.setPeriod(event.target.value)} className="ui-field sm:w-48" />
+      <input aria-label="Mes de trabajo" type="month" value={workspace.period} onChange={event => update('periodo', event.target.value)} className="ui-field sm:w-48" />
     </div>
 
     {workspace.loading ? <LoadingState label="Cargando el mes…" /> : !workspace.preparation ? <div role="alert" className="ui-panel p-5 text-sm text-red-800">No se pudo cargar el período.<button type="button" className="ui-button ui-button-secondary ml-3" onClick={() => void workspace.load()}>Reintentar</button></div> : <>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-        {cards.map(card => <MetricCard key={card.label} label={card.label} value={card.value} onClick={() => setFilter(card.filter)} selected={filter === card.filter} />)}
+      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:flex-row">
+        <input aria-label="Buscar por dirección" value={search} onChange={event => update('q', event.target.value)} placeholder="Buscar dirección…" className="ui-field flex-1" />
+        <AppSelect ariaLabel="Filtrar por estado" value={filter} onChange={value => setFilter(value as OperationalState)} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} className="w-full sm:w-64" />
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:flex-row">
-        <input aria-label="Buscar por dirección" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar dirección…" className="ui-field flex-1" />
-        <AppSelect ariaLabel="Filtrar por estado" value={filter} onChange={value => setFilter(value as OperationalState)} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} className="w-full sm:w-64" />
+      <div className="grid grid-cols-2 gap-2 max-sm:[&_.ui-metric]:p-2 max-sm:[&_.ui-metric]:min-h-11 max-sm:[&_.ui-metric-value]:text-base md:grid-cols-3 xl:grid-cols-6">
+        {cards.map(card => <MetricCard key={card.label} label={card.label} value={card.value} onClick={() => setFilter(card.filter)} selected={filter === card.filter} />)}
       </div>
 
       <div className="ui-panel overflow-hidden">
@@ -104,7 +134,7 @@ export default function MonthlyLiquidationWorkspace() {
             const prepaid = row.resumenMonedas?.some(item => (item.alquilerAnticipado || 0) > 0);
             const needsAttention = row.moraHoy || ['PENDIENTE_LIQUIDAR', 'BORRADOR', 'PENDIENTE_COBRO', 'EN_MORA', 'PENDIENTE_PAGO_PROPIETARIO', 'REQUIERE_REVISION'].includes(status);
             const address = [row.propiedad.direccion, row.propiedad.piso && `Piso ${row.propiedad.piso}`, row.propiedad.departamento && `Depto. ${row.propiedad.departamento}`].filter(Boolean).join(' · ');
-            return <button key={row.contratoId} type="button" onClick={() => open(row)} className={`grid w-full gap-3 border-l-4 p-3 text-left transition-colors sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start ${needsAttention ? 'border-l-red-500 bg-red-100/70 hover:bg-red-100' : 'border-l-transparent hover:bg-slate-50'}`}>
+            return <button key={row.contratoId} data-contract-id={row.contratoId} type="button" onClick={() => open(row)} className={`grid w-full gap-3 border-l-4 p-3 text-left transition-colors sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start ${needsAttention ? 'border-l-red-500 bg-red-100/70 hover:bg-red-100' : 'border-l-transparent hover:bg-slate-50'}`}>
               <span className="min-w-0"><span className="block break-words font-semibold text-gray-950">{address}</span><span className="mt-1 block text-sm text-gray-700">{row.inquilino?.nombreCompleto || 'Inquilino sin definir'} · {row.propietario?.nombreCompleto || 'Propietario sin definir'}</span></span>
               <span className="min-w-0"><span className={`ui-status ${tone[status]}`}>{status === 'PENDIENTE_PAGO_PROPIETARIO' && ownerOwes ? 'Pendiente de cobro al propietario' : labels[status]}</span><LiquidationStates ownerAccount={prepaid} documentState={row.estadoLiquidacion} tenantState={row.estadoCobroInquilino} ownerState={row.estadoPagoPropietario} closedAt={row.fechaLiquidacion} closedById={row.cerradoPorId} className="mt-2 flex-col" />{row.moraHoy && status !== 'EN_MORA' && <span className="mt-1 block text-xs font-bold text-red-800">Tiene otra liquidación vencida al día de hoy</span>}{row.motivos[0] && status === 'REQUIERE_REVISION' && <span className="mt-1 block text-xs text-orange-900">{row.motivos[0]}</span>}{row.vencida && <span className="mt-1 block text-xs font-bold text-red-800">Vence {formatDate(row.fechaVencimiento)}</span>}</span>
               <span className="min-w-0 space-y-1 tabular-nums sm:col-span-2 xl:col-span-1 sm:text-right">
@@ -122,7 +152,7 @@ export default function MonthlyLiquidationWorkspace() {
               </span>
             </button>;
           })}
-          {!rows.length && <EmptyState filtered={Boolean(search.trim()) || filter !== 'TODAS'} title="Sin contratos para liquidar este mes" onClear={() => { setSearch(''); setFilter('TODAS'); }} action={hasPermission(user, 'contratos.ver') && hasPermission(user, 'contratos.crear') ? { label: 'Crear contrato', onClick: () => navigate('/contratos', { state: { openNewContractModal: true } }) } : undefined} />}
+          {!rows.length && <EmptyState filtered={Boolean(search.trim()) || filter !== 'TODAS'} title="Sin contratos para liquidar este mes" onClear={() => { setParams({ periodo: period }, { replace: true }); }} action={hasPermission(user, 'contratos.ver') && hasPermission(user, 'contratos.crear') ? { label: 'Crear contrato', onClick: () => navigate('/contratos', { state: { openNewContractModal: true } }) } : undefined} />}
         </div>
       </div>
     </>}

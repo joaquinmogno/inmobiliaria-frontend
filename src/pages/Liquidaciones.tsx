@@ -9,13 +9,9 @@ export default function Liquidaciones() {
   const view = searchParams.get('view') === 'HISTORIAL' ? 'HISTORIAL' : 'MES';
 
   const selectView = (nextView: 'MES' | 'HISTORIAL') => {
-    const nextParams = new URLSearchParams(searchParams);
-    if (nextView === 'HISTORIAL') {
-      nextParams.set('view', 'HISTORIAL');
-    } else {
-      ['view', 'q', 'periodo', 'estado', 'propiedadId', 'inquilinoId', 'propietarioId', 'moneda', 'vencidas', 'soloDeuda', 'pendientePropietario', 'adelantos', 'conCuotas'].forEach(key => nextParams.delete(key));
-    }
-    setSearchParams(nextParams);
+    if (view === nextView) return;
+    // Los estados de trabajo y los del historial son filtros distintos.
+    setSearchParams(nextView === 'HISTORIAL' ? { view: 'HISTORIAL' } : {});
   };
 
   return <div className="ui-page">
@@ -31,7 +27,7 @@ export default function Liquidaciones() {
     } />
 
     {view === 'MES'
-      ? <MonthlyLiquidationWorkspace />
+      ? <MonthlyLiquidationWorkspace key={searchParams.get('periodo') || ''} />
       : <LiquidationHistory />}
   </div>;
 }

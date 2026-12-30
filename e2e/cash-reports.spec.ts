@@ -30,6 +30,7 @@ for (const width of [1366, 390]) test(`Excel, PDF e impresión respetan los filt
     await page.setViewportSize({ width, height: 900 });
     const { reports, errors } = await setup(page);
     await page.goto('/cajachica?periodo=2026-12&dia=14&tipo=INGRESO&cuenta=BANCO%3A17&estado=REVERSIONES&q=Servicio');
+    if (width < 640) await page.getByRole('button', { name: 'Exportar', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Excel', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Nuevo Movimiento', exact: true })).toHaveCount(0);
     for (const name of ['Excel', 'PDF']) {

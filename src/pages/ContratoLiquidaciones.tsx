@@ -4,8 +4,8 @@ import CurrencyAmounts from '../components/CurrencyAmounts';
 import { getPeriodCurrencySummaries } from '../features/liquidations/liquidation-detail.model';
 import { getStatusLabel } from '../utils/status';
 import LoadingState from '../components/LoadingState';
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { liquidacionesService, type ContractLiquidationTimeline } from '../services/liquidaciones.service';
 import { planesCuotasService, type CuotaPlan } from '../services/planes-cuotas.service';
@@ -24,6 +24,8 @@ const labels: Record<string, string> = {
 export default function ContratoLiquidaciones() {
   const { contratoId: id } = useParams<{ contratoId: string }>();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const monthList = useRef<HTMLElement>(null);
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const canCreate = hasPermission(user, 'liquidaciones.crear');
@@ -42,7 +44,13 @@ export default function ContratoLiquidaciones() {
     let active = true;
     setLoading(true);
     liquidacionesService.getContractTimeline(Number(id), searchParams.get('periodo') || undefined)
-      .then(data => { if (active) { setTimeline(data); setSelected(data.defaultPeriod); } })
+      .then(data => {
+        if (!active) return;
+        const requestedMonth = searchParams.get('periodo')?.slice(0, 7);
+        const requested = data.periodos.find(row => row.periodo.slice(0, 7) === requestedMonth);
+        setTimeline(data);
+        setSelected(requested?.periodo ?? data.defaultPeriod);
+      })
       .catch(error => toast.error(error instanceof Error ? error.message : 'No se pudo cargar la propiedad'))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -59,6 +67,15 @@ export default function ContratoLiquidaciones() {
     return () => { active = false; };
   }, [id, selected, timeline]);
 
+  useLayoutEffect(() => {
+    const list = monthList.current;
+    const current = list?.querySelector('[aria-current="page"]');
+    if (!list || !current) return;
+    list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top
+      - (list.clientHeight - current.clientHeight) / 2;
+  }, [loading, selected]);
+
+  const openDetail = (liquidationId: number) => navigate('/liquidaciones/' + liquidationId, { state: { fromTimeline: true } });
   const active = useMemo(() => timeline?.periodos.find(item => item.periodo === selected), [timeline, selected]);
   const earlier = useMemo(() => timeline?.periodos.filter(item => item.periodo < selected && item.liquidacionId).reverse() || [], [timeline, selected]);
   const toggleQuota = (idToToggle: number) => setSelectedQuotaIds(current => current.includes(idToToggle) ? current.filter(value => value !== idToToggle) : [...current, idToToggle]);
@@ -67,7 +84,7 @@ export default function ContratoLiquidaciones() {
     setWorking(true);
     try {
       const created = await liquidacionesService.create(timeline.contrato.id, active.periodo, undefined, undefined, selectedQuotaIds);
-      navigate(`/liquidaciones/${created.id}`);
+      openDetail(created.id);
     } catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo crear el borrador'); }
     finally { setWorking(false); }
   };
@@ -90,7 +107,7 @@ export default function ContratoLiquidaciones() {
   const address = [contract.propiedad.direccion, contract.propiedad.piso && `Piso ${contract.propiedad.piso}`, contract.propiedad.departamento && `Depto. ${contract.propiedad.departamento}`].filter(Boolean).join(' · ');
 
   return <div className="ui-page">
-    <button type="button" onClick={() => navigate('/liquidaciones')} className="text-sm font-bold text-indigo-700">← Liquidaciones</button>
+    <button type="button" onClick={() => state?.fromMonth ? navigate(-1) : navigate('/liquidaciones' + (selected ? '?periodo=' + selected.slice(0, 7) : ''))} className="min-h-11 text-left text-sm font-bold text-indigo-700">← Liquidaciones</button>
     <header className="ui-panel p-4">
       <h1 className="ui-title">{address}</h1>
       <p className="mt-1 text-sm text-gray-700">{contract.inquilino?.nombreCompleto || 'Sin inquilino'} · Propietario: {contract.propietario?.nombreCompleto || 'Sin propietario'}</p>
@@ -104,9 +121,9 @@ export default function ContratoLiquidaciones() {
 
     <RentPrepaymentPanel contractId={contract.id} moneda={contract.moneda} montoMensual={Number(contract.montoAlquiler || 0)} periodo={selected} onChanged={async () => { setTimeline(await liquidacionesService.getContractTimeline(contract.id, selected)); }} />
     <div className="grid gap-5 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)]">
-      <nav aria-label="Meses del contrato" className="max-h-[55dvh] overflow-y-auto ui-panel p-2">
+      <nav ref={monthList} aria-label="Meses del contrato" className="max-h-[32dvh] sm:max-h-[55dvh] overflow-y-auto ui-panel p-2">
         <h2 className="px-3 py-2 text-sm font-semibold text-gray-800">Meses del contrato</h2>
-        {timeline.periodos.map(row => <button type="button" key={row.periodo} onClick={() => setSelected(row.periodo)} aria-current={selected === row.periodo ? 'page' : undefined} className={`mb-1 flex w-full items-center justify-between gap-2 rounded-md p-2.5 text-left ${selected === row.periodo ? 'bg-indigo-600 text-white' : 'hover:bg-gray-50'}`}>
+        {timeline.periodos.map(row => <button type="button" key={row.periodo} onClick={() => setSelected(row.periodo)} aria-current={selected === row.periodo ? 'page' : undefined} className={`mb-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-md p-2.5 text-left ${selected === row.periodo ? 'bg-indigo-600 text-white' : 'hover:bg-gray-50'}`}>
           <span className="font-bold capitalize">{formatMonthYear(row.periodo)}</span><span className="text-xs font-semibold">{labels[row.estado]}</span>
         </button>)}
       </nav>
@@ -126,7 +143,7 @@ export default function ContratoLiquidaciones() {
             {(active.pagos.length > 0 || active.pagosPropietario.length > 0) && <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="border-t border-slate-100 py-3"><h3 className="text-sm font-semibold">Cobros del inquilino</h3>{active.pagos.length ? active.pagos.map((payment, index) => <p key={index} className="mt-1 text-sm text-gray-700">{formatDate(payment.fechaPago)} · {getStatusLabel(payment.metodoPago)} · <CurrencyAmounts amounts={[{ moneda: payment.moneda || contract.moneda, monto: Number(payment.monto) }]} /></p>) : <p className="mt-1 text-sm text-gray-600">Sin cobros</p>}</div><div className="border-t border-slate-100 py-3"><h3 className="text-sm font-semibold">Pagos al propietario</h3>{active.pagosPropietario.length ? active.pagosPropietario.map((payment, index) => <p key={index} className="mt-1 text-sm text-gray-700">{formatDate(payment.fechaPago)} · {payment.tarjetaDescripcion || getStatusLabel(payment.metodoPago)} · <CurrencyAmounts amounts={[{ moneda: payment.moneda || contract.moneda, monto: Number(payment.monto) }]} /></p>) : <p className="mt-1 text-sm text-gray-600">Sin pagos</p>}</div></div>}
             {active.cuotas.length > 0 && <div className="mt-4"><h3 className="text-sm font-semibold">Cuotas</h3>{active.cuotas.map(cuota => <p key={cuota.id} className="mt-1 text-sm text-gray-700">{cuota.concepto} · cuota {cuota.numeroCuota}/{cuota.cantidadCuotas} · {getStatusLabel(cuota.estado)} · saldo {formatCurrencyWithCents(cuota.saldo, contract.moneda)}</p>)}</div>}
             {active.ajustes.length > 0 && <div className="mt-4"><h3 className="text-sm font-semibold">Correcciones</h3>{active.ajustes.map(ajuste => <p key={ajuste.id} className="mt-1 text-sm text-gray-700">{ajuste.tipo} · {ajuste.concepto}: {ajuste.motivo}</p>)}</div>}
-            <button type="button" onClick={() => navigate(`/liquidaciones/${active.liquidacionId}`)} className="ui-button ui-button-primary mt-5">Abrir liquidación y comprobantes</button>
+            <button type="button" onClick={() => openDetail(active.liquidacionId!)} className="ui-button ui-button-primary mt-5">Abrir liquidación y comprobantes</button>
           </> : active.estado === 'OMITIDA' ? <div className="mt-4"><p className="text-sm text-gray-700">Este período se omitió. Revisá el motivo antes de volver a prepararlo.</p>{canCreate && <button type="button" disabled={working} onClick={() => void reopen()} className="ui-button ui-button-secondary mt-3">Reabrir período</button>}</div> : active.estado === 'ANULADA' ? <p className="mt-4 text-sm text-gray-700">La liquidación de este período fue anulada. Abrí su historial para consultar el motivo y los comprobantes.</p> : <>
             <p className="mt-4 text-sm text-gray-700">Todavía no hay liquidación para este período.</p>
             {available.length > 0 && <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4"><h3 className="font-semibold text-blue-950">Cuotas y acuerdos disponibles</h3><p className="mt-1 text-xs text-blue-900">Las del mes se sugieren. Las anteriores y futuras requieren una decisión expresa.</p>

@@ -57,7 +57,16 @@ export function validateMainContractFile(file: File) {
     return validateFileSize(file);
 }
 
+export function getPhotoFormatError(file: File) {
+    if (['.heic', '.heif'].includes(getFileExtension(file.name)) || /^image\/hei[cf]/i.test(file.type)) {
+        return 'No se admite HEIC/HEIF. Exportá la foto como JPG antes de adjuntarla. En iPhone podés elegir Ajustes → Cámara → Formatos → Más compatible para las próximas fotos.';
+    }
+    return null;
+}
+
 export function validateAttachmentFile(file: File) {
+    const photoError = getPhotoFormatError(file);
+    if (photoError) return photoError;
     if (!hasAllowedExtension(file, ATTACHMENT_EXTENSIONS) || !hasMatchingMimeType(file)) {
         return `Formato no permitido. Sólo se aceptan ${ATTACHMENT_FORMATS_LABEL}.`;
     }

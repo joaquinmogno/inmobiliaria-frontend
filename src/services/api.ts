@@ -248,23 +248,27 @@ export const openAuthenticatedFile = async (path: string | null): Promise<'opene
     return 'opened';
 };
 
+export const fetchAuthenticatedPdf = async (endpoint: string): Promise<Blob> => {
+    const response = await fetch(`${BASE_URL}${endpoint}`, { credentials: 'include', cache: 'no-store' });
+    if (response.status === 401) {
+        localStorage.removeItem('user');
+        window.dispatchEvent(new Event('logout'));
+    }
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || 'No se pudo generar el PDF');
+    }
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/pdf')) {
+        throw new Error('El servidor no devolvió un documento PDF válido');
+    }
+    return response.blob();
+};
+
 export const openAuthenticatedPdf = async (endpoint: string): Promise<void> => {
     const fileWindow = window.open('', '_blank');
     try {
-        const response = await fetch(`${BASE_URL}${endpoint}`, { credentials: 'include', cache: 'no-store' });
-        if (response.status === 401) {
-            localStorage.removeItem('user');
-            window.dispatchEvent(new Event('logout'));
-        }
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.message || 'No se pudo generar el PDF');
-        }
-        const contentType = response.headers.get('content-type') || '';
-        if (!contentType.toLowerCase().includes('application/pdf')) {
-            throw new Error('El servidor no devolvió un documento PDF válido');
-        }
-        const blob = await response.blob();
+        const blob = await fetchAuthenticatedPdf(endpoint);
         const blobUrl = URL.createObjectURL(blob);
         if (fileWindow) fileWindow.location.href = blobUrl;
         else window.open(blobUrl, '_blank', 'noopener,noreferrer');

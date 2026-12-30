@@ -1,3 +1,5 @@
+import type { Liquidacion } from '../services/liquidaciones.service';
+import PaymentContext from './PaymentContext';
 import FinancialRetryNotice from './FinancialRetryNotice';
 import { useState, Fragment, useEffect, useRef } from "react";
 import { Dialog, Transition } from "@headlessui/react";
@@ -11,6 +13,7 @@ import { isValidBankAlias, isValidCbu, maskCbu, normalizeBankAlias } from "../ut
 import { cuentasBancariasService, type CuentaBancaria } from "../services/cuentas-bancarias.service";
 
 interface OwnerPaymentModalProps {
+    liquidacion: Liquidacion;
     operationEndpoint?: string;
     isOpen: boolean;
     onClose: () => void;
@@ -32,7 +35,7 @@ interface OwnerPaymentModalProps {
     currencyBalances?: Array<{ moneda: Moneda; saldo: number; cobrado: number; capitalPropioExpuesto: number }>;
 }
 
-export default function OwnerPaymentModal({ operationEndpoint, isOpen, onClose, onSave, suggestedAmount, moneda = "ARS", owner, disponibleCobrado = 0, capitalPropioExpuesto = 0, puedeAdelantar = false, agreedMethod, currencyBalances }: OwnerPaymentModalProps) {
+export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOpen, onClose, onSave, suggestedAmount, moneda = "ARS", owner, disponibleCobrado = 0, capitalPropioExpuesto = 0, puedeAdelantar = false, agreedMethod, currencyBalances }: OwnerPaymentModalProps) {
     const [submitting, setSubmitting] = useState(false);
     const sending = useRef(false);
     const [fechaPago, setFechaPago] = useState(() => todayDateInput());
@@ -123,7 +126,7 @@ export default function OwnerPaymentModal({ operationEndpoint, isOpen, onClose, 
                             leaveTo="opacity-0 scale-[0.98]"
                         >
                             <Dialog.Panel className="flex max-h-[100dvh] w-full max-w-md sm:max-w-xl transform flex-col overflow-hidden rounded-t-xl bg-white text-left align-middle shadow-2xl transition-all border border-gray-100 sm:max-h-[90dvh] sm:rounded-xl">
-                                <div className="flex shrink-0 justify-between items-start gap-3 border-b border-gray-100 p-4">
+                                <div className="flex shrink-0 justify-between items-start gap-3 border-b border-gray-100 px-4 py-2 sm:py-4">
                                     <div>
                                         <Dialog.Title as="h3" className="text-lg font-semibold leading-6 text-gray-900 tracking-tight">
                                             Pagar a Propietario
@@ -141,6 +144,7 @@ export default function OwnerPaymentModal({ operationEndpoint, isOpen, onClose, 
                                     </button>
                                 </div>
 
+                                <PaymentContext liquidacion={liquidacion} currency={monedaPago} isOwner recipient={owner?.nombreCompleto} balance={activeBalance?.saldo ?? 0} />
                                 <form id="owner-payment-form" onSubmit={handleSubmit} className="modal-scroll flex-1 p-4 space-y-4">
                                     <fieldset disabled={submitting} className="contents">
                                     <FinancialRetryNotice endpoint={operationEndpoint || '/liquidaciones/0/pagar-propietario'} disabled={submitting} onRetry={body => void savePayment(JSON.parse(body))} />
@@ -181,7 +185,7 @@ export default function OwnerPaymentModal({ operationEndpoint, isOpen, onClose, 
 
                                     <div>
                                         <label htmlFor="owner-payment-amount" className="block text-xs font-semibold text-gray-600  mb-2">Importe a entregar</label>
-                                        <input id="owner-payment-amount" type="number" min="0.01" max={activeBalance?.saldo} step="0.01" required value={monto} onChange={e => setMonto(e.target.value === '' ? '' : Number(e.target.value))} className="block min-h-[var(--ui-control-height)] w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 font-bold text-gray-900 focus:border-indigo-500 focus:ring-0" />
+                                        <input id="owner-payment-amount" type="number" inputMode="decimal" min="0.01" max={activeBalance?.saldo} step="0.01" required value={monto} onChange={e => setMonto(e.target.value === '' ? '' : Number(e.target.value))} className="block min-h-[var(--ui-control-height)] w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 font-bold text-gray-900 focus:border-indigo-500 focus:ring-0" />
                                     </div>
 
                                     {adelantoEstimado > 0 && <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4">

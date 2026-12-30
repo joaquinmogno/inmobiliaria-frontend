@@ -1,3 +1,4 @@
+import { getPhotoFormatError } from '../../utils/documentFiles';
 import CreditCardSelector from '../../components/CreditCardSelector';
 import { isCreditCardMethod } from '../../services/credit-cards.service';
 import FieldError, { useFieldValidation } from '../../components/FieldError';
@@ -14,6 +15,8 @@ import { formatDateTime, todayDateInput } from '../../utils/date';
 
 export const internalInputClass = 'ui-field mt-1';
 export const internalFileValidation = (file: File) => {
+    const photoError = getPhotoFormatError(file);
+    if (photoError) return photoError;
     if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) return 'Usá comprobantes PDF, JPG, PNG o WEBP.';
     if (file.size > 30 * 1024 * 1024) return 'Cada comprobante puede pesar hasta 30 MB.';
     return null;

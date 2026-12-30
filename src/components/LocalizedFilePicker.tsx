@@ -1,5 +1,5 @@
-import { DocumentArrowUpIcon } from '@heroicons/react/24/outline';
-import { useRef } from 'react';
+import { CameraIcon, DocumentArrowUpIcon } from '@heroicons/react/24/outline';
+import { useEffect, useRef, useState } from 'react';
 import FieldError from './FieldError';
 
 interface LocalizedFilePickerProps {
@@ -12,6 +12,7 @@ interface LocalizedFilePickerProps {
   validateFile?: (file: File) => string | null;
   onValidationError?: (message: string) => void;
   multiple?: boolean;
+  accumulate?: boolean;
   required?: boolean;
   disabled?: boolean;
   className?: string;
@@ -24,6 +25,19 @@ const formatFileSize = (bytes: number) => {
   return `${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`;
 };
 
+function PhotoPreview({ file }: { file: File }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const src = URL.createObjectURL(file);
+    setUrl(src);
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+  return <details className="mt-1 text-sm">
+    <summary className="min-h-11 cursor-pointer py-3 font-medium text-indigo-800 [overflow-wrap:anywhere]">Ver foto · {file.name}</summary>
+    {url && <img alt={file.name} src={url} className="max-h-64 max-w-full rounded-lg object-contain" />}
+  </details>;
+}
+
 export default function LocalizedFilePicker({
   id,
   label,
@@ -34,6 +48,7 @@ export default function LocalizedFilePicker({
   validateFile,
   onValidationError,
   multiple = false,
+  accumulate = false,
   required = false,
   disabled = false,
   className = '',
@@ -42,7 +57,9 @@ export default function LocalizedFilePicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const descriptionId = `${id}-description`;
 
-  const processFiles = (files: File[]) => {
+  const photosAllowed = accept.includes('.jpg');
+  const processFiles = (files: File[], fromCamera = false) => {
+    if (!files.length) return null;
     const normalizedFiles = multiple ? files : files.slice(0, 1);
     const validationError = validateFile
       ? normalizedFiles.map(file => validateFile(file)).find(Boolean)
@@ -53,7 +70,7 @@ export default function LocalizedFilePicker({
       onValidationError?.(validationError);
       return null;
     }
-    onFilesSelected(normalizedFiles);
+    onFilesSelected(multiple && (accumulate || fromCamera) ? [...selectedFiles, ...normalizedFiles] : normalizedFiles);
     return normalizedFiles;
   };
 
@@ -80,7 +97,7 @@ export default function LocalizedFilePicker({
           ref={inputRef}
           id={id}
           type="file"
-          accept={accept}
+          accept={photosAllowed ? accept + ',.heic,.heif' : accept}
           multiple={multiple}
           required={required}
           disabled={disabled}
@@ -104,6 +121,19 @@ export default function LocalizedFilePicker({
           Formatos permitidos: {formatsLabel}. Tamaño máximo: 30 MB por archivo.
         </span>
       </div>
+      {photosAllowed && <>
+        <label className="ui-button ui-button-secondary relative mt-2 w-full cursor-pointer focus-within:ring-2 focus-within:ring-indigo-600 sm:hidden">
+          <CameraIcon aria-hidden="true" />Sacar foto
+          <input type="file" accept="image/*" capture="environment" disabled={disabled}
+            onChange={event => {
+              processFiles(Array.from(event.target.files || []), true);
+              event.target.value = '';
+            }}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+        </label>
+        {selectedFiles.map((file, index) => file.type.startsWith('image/') &&
+          <PhotoPreview key={index} file={file} />)}
+      </>}
       <FieldError id={id} message={errorMessage} />
     </div>
   );

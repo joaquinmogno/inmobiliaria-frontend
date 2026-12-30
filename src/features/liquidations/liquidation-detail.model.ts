@@ -83,3 +83,17 @@ export const getPeriodCurrencySummaries = (
     pagadoPropietario: period.pagadoPropietario,
     saldoPropietario: period.saldoPropietario
 }];
+
+export function getLiquidationContext(liquidacion: Liquidacion) {
+    const property = liquidacion.contrato?.propiedad;
+    const address = [
+        liquidacion.propiedadDireccion || property?.direccion || 'Sin dirección',
+        property?.piso && `Piso ${property.piso}`,
+        property?.departamento && `Depto. ${property.departamento}`
+    ].filter(Boolean).join(' · ');
+    const owner = liquidacion.propietarioNombre || liquidacion.propietarioPago?.nombreCompleto
+        || liquidacion.contrato?.propietarios.find(person => person.esPrincipal)?.persona.nombreCompleto || 'Sin definir';
+    const tenant = liquidacion.inquilinoNombre
+        || liquidacion.contrato?.inquilinos.find(person => person.esPrincipal)?.persona.nombreCompleto || 'Sin definir';
+    return { address, owner, tenant, period: liquidacion.periodo };
+}

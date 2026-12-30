@@ -1,4 +1,4 @@
-import api, { openAuthenticatedPdf } from './api';
+import api, { fetchAuthenticatedPdf, openAuthenticatedPdf } from './api';
 
 export type ReceiptModule = 'cajachica' | 'control-interno' | 'teodoro' | 'daniel';
 export type ReceiptFields = { pagador: string; receptor: string; documentoReceptor: string; inmueble: string; descripcion: string };
@@ -15,8 +15,14 @@ export const movementReceiptService = {
     preview: async (module: ReceiptModule, id: number, input: ReceiptInput) => {
         const { pdf } = await api.post<{ pdf: string }>(`${base(module, id)}/vista-previa`, input);
         const bytes = Uint8Array.from(atob(pdf), char => char.charCodeAt(0));
-        return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const file = new File([bytes], 'vista-previa-recibo-' + id + '.pdf', { type: 'application/pdf' });
+        return { file, url: URL.createObjectURL(file) };
     },
     issue: (module: ReceiptModule, id: number, input: ReceiptInput) => api.post<{ numero: string; version: number; creada: boolean }>(base(module, id), input),
+    file: async (module: ReceiptModule, id: number, version: number) => {
+        const blob = await fetchAuthenticatedPdf(base(module, id) + '/' + version + '/pdf');
+        const file = new File([blob], 'recibo-' + id + '-v' + version + '.pdf', { type: 'application/pdf' });
+        return { file, url: URL.createObjectURL(file) };
+    },
     open: (module: ReceiptModule, id: number, version: number) => openAuthenticatedPdf(`${base(module, id)}/${version}/pdf`)
 };

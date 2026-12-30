@@ -109,6 +109,7 @@ for (const [width, height] of [[1280, 720], [1366, 768], [390, 844]]) {
     const { errors } = await setup(page);
     await page.goto('/cajachica');
     const header = page.getByTestId('cash-header');
+    if (width < 640) await header.getByRole('button', { name: /^Saldos de/ }).click();
     const ars = header.getByRole('region', { name: 'Caja ARS', exact: true });
     const usd = header.getByRole('region', { name: 'Caja USD', exact: true });
     await expect(ars).toContainText('$135.760');
@@ -156,4 +157,32 @@ test('documento, cobro, pago y cierre conservan estados independientes en detall
   await expect(page.getByTestId('liquidation-states')).toContainText('Documento: Confirmada');
   await expect(page.getByTestId('liquidation-states')).toContainText('Cierre administrativo: Sin registro');
   expect(errors).toEqual([]);
+});
+
+test('el mes elegido tiene prioridad y se recuperan búsqueda, estado y posición al volver', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await setup(page);
+  await page.goto('/liquidaciones');
+  await page.getByLabel('Mes de trabajo').fill('2026-09');
+  const search = page.getByLabel('Buscar por dirección');
+  await search.fill('Dirección 3');
+  await page.getByRole('button', { name: /Borradores/ }).click();
+  const row = page.locator('[data-contract-id="3"]');
+  await row.scrollIntoViewIfNeeded();
+  const top = await page.locator('#main-content').evaluate(node => node.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  const url = new URL(page.url());
+  expect(url.searchParams.get('q')).toBe('Dirección 3');
+  expect(url.searchParams.get('periodo')).toBe('2026-09');
+  expect(url.searchParams.get('estado')).toBe('BORRADOR');
+  for (const back of ['button', 'browser']) {
+    await row.click();
+    await expect(page.getByRole('navigation', { name: 'Meses del contrato' }).locator('[aria-current=page]')).toContainText(/septiembre/i);
+    if (back === 'browser') await page.goBack();
+    else await page.getByRole('button', { name: /← Liquidaciones/ }).click();
+    await expect(page).toHaveURL(url.toString());
+    await expect(search).toHaveValue('Dirección 3');
+    await expect(row).toBeInViewport();
+    await expect.poll(() => page.locator('#main-content').evaluate(node => node.scrollTop)).toBeCloseTo(top, 0);
+  }
 });

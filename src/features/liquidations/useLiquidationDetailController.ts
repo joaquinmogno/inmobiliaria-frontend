@@ -1,7 +1,7 @@
 import type { OutgoingPaymentMethod } from '../../services/credit-cards.service';
 import { ApiError } from '../../services/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { liquidacionesService, type DestinatarioNotaLiquidacion, type Liquidacion, type TipoMovimiento } from '../../services/liquidaciones.service';
 import { pagosService, type DeudaResumen, type MetodoPago, type RentAccount } from '../../services/pagos.service';
@@ -9,6 +9,7 @@ import type { Moneda } from '../../utils/currency';
 
 export const useLiquidationDetailController = (id?: string) => {
     const navigate = useNavigate();
+    const { state } = useLocation();
     const liquidationId = Number(id);
     const loadGeneration = useRef(0);
     const [liquidacion, setLiquidacion] = useState<Liquidacion | null>(null);
@@ -280,6 +281,6 @@ export const useLiquidationDetailController = (id?: string) => {
         tenantPaymentToReverse, setTenantPaymentToReverse,
         loadAuditPage, handleAddMovimiento, handleSaveNote, handleSaveInternalNote, handleDeleteMovimiento, handleConfirmar,
         handleSavePayment, handleUpdateHonorarios, handleUpdateAlquiler, handleCreateAdjustment, handleApplyTenantCredit, handleSaveOwnerPayment, handleReverseOwnerPayment, handleReverseTenantPayment, handleDelete,
-        goToList: () => navigate('/liquidaciones')
+        goToList: () => state?.fromTimeline ? navigate(-1) : navigate('/liquidaciones')
     };
 };

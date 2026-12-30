@@ -143,13 +143,17 @@ for (const failAt of [1, 3]) {
       'contract-rent-amount': '850000,25', 'contract-management-fee-rate': '5',
       'contract-start-date': '2026-12-01', 'contract-end-date': '2028-11-30', 'contract-initial-fee': '3000,50'
     })) {
+      if (id === 'contract-rent-amount') await button(page, 'Siguiente · Condiciones').tap();
       await page.locator('#' + id).fill(value);
       await page.locator('#' + id).blur();
     }
     await page.getByRole('button', { name: /^Método de pago del honorario inicial/ }).tap();
     await page.getByRole('option', { name: 'Efectivo', exact: true }).tap();
     await button(page, 'El contrato tiene actualización programada').tap();
+    await button(page, 'Siguiente · Archivos').tap();
     await page.locator('#contract-additional-files').setInputFiles(files);
+    await button(page, 'Siguiente · Revisar').tap();
+    await expect(page.getByRole('region', { name: 'Revisión del contrato' })).toContainText(address);
     const saved = page.waitForResponse(r => r.url().endsWith('/api/contratos') && r.request().method() === 'POST');
     await button(page, 'Guardar contrato').tap();
     const contract = await (await saved).json();

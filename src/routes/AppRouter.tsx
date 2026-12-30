@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import MainLayout from "../layouts/MainLayout";
 import Login from "../pages/Login";
@@ -23,10 +23,8 @@ const MiAcceso = lazy(() => import("../pages/MiAcceso"));
 const MandatoryPasswordChange = lazy(() => import("../pages/MandatoryPasswordChange"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 
-export default function AppRouter() {
-  return (
-    <Suspense fallback={<div className="p-6"><LoadingState label="Cargando página…" /></div>}>
-    <Routes>
+const router = createBrowserRouter(createRoutesFromElements(
+    <>
       <Route path="/login" element={<Login />} />
 
       <Route element={<ProtectedRoute />}>
@@ -54,7 +52,13 @@ export default function AppRouter() {
 
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="*" element={<NotFound />} />
-    </Routes>
+    </>
+));
+
+export default function AppRouter() {
+  return (
+    <Suspense fallback={<div className="p-6"><LoadingState label="Cargando página…" /></div>}>
+      <RouterProvider router={router} />
     </Suspense>
   );
 }

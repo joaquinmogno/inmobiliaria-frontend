@@ -3,8 +3,7 @@ import { toast } from 'react-hot-toast';
 import { liquidacionesService, type LiquidationPreparationRow, type MonthlyLiquidationPreparation } from '../../services/liquidaciones.service';
 import { currentMonthInput, formatMonthYear } from '../../utils/date';
 
-export const useMonthlyLiquidationWorkspace = () => {
-  const [period, setPeriod] = useState(currentMonthInput);
+export const useMonthlyLiquidationWorkspace = (period: string) => {
   const [preparation, setPreparation] = useState<MonthlyLiquidationPreparation | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,7 +106,7 @@ export const useMonthlyLiquidationWorkspace = () => {
   };
 
   return {
-    period, setPeriod, preparation, selectedIds, loading, working, reviewing, setReviewing,
+    period, preparation, selectedIds, loading, working, reviewing, setReviewing,
     monthOptions, toggle, load, generateSelected, generateReviewed, dismiss, reopen
   };
 };

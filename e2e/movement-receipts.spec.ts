@@ -141,3 +141,21 @@ for (const status of [500, 409]) test(`error ${status} conserva datos sin mostra
         await expect(dialog.getByRole('button', { name: 'Volver a cargar los datos' })).toBeEnabled();
     }
 });
+
+test('el recibo vigente se descarga y se comparte como PDF desde un teléfono compatible', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'canShare', { value: (data: ShareData) => data.files?.[0]?.type === 'application/pdf' });
+        Object.defineProperty(navigator, 'share', { value: async (data: ShareData) => {
+            const receipt = data.files![0];
+            document.body.dataset.shared = receipt.name + ' ' + (await receipt.text()).slice(0, 4);
+        } });
+    });
+    const { dialog } = await setup(page, 'cajachica', { existing: true });
+    await dialog.getByRole('button', { name: 'Descargar o compartir' }).click();
+    await dialog.getByRole('button', { name: 'Compartir PDF', exact: true }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-shared', 'recibo-14-v1.pdf %PDF');
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('link', { name: 'Descargar PDF' }).click();
+    expect((await download).suggestedFilename()).toBe('recibo-14-v1.pdf');
+});

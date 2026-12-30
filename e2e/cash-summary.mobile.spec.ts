@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { setupProductUI } from './fixtures/product-ui';
 
 test('descarta saldos tardíos, bloquea cierres sin resumen y permite reintentar en el período elegido', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
   await setupProductUI(page);
   let release!: () => void;
   const delayed = new Promise<void>(resolve => { release = resolve; });
@@ -21,9 +22,19 @@ test('descarta saldos tardíos, bloquea cierres sin resumen y permite reintentar
     } });
   });
   await page.goto('/cajachica?periodo=2026-12');
+  await expect(page.getByPlaceholder('Buscar concepto...')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: /^Mes:/ })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Nuevo Movimiento' }).tap();
+  const closeWindow = page.getByRole('button', { name: 'Cerrar ventana' });
+  const box = await closeWindow.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await closeWindow.tap();
   const ars = page.getByRole('region', { name: 'Caja ARS', exact: true });
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Caja ARS' }) });
   const close = card.getByRole('button', { name: 'Cerrar', exact: true });
+  await expect(ars).toBeHidden();
+  await page.getByRole('button', { name: /^Saldos de/ }).tap();
   await expect(ars).toContainText('$12.000,50');
   await page.locator('#cash-closing-title').tap();
   await expect(close).toBeEnabled();

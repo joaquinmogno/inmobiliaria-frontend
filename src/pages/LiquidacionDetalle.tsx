@@ -1,3 +1,4 @@
+import { useMobileLayout } from '../hooks/useMobileLayout';
 import RentPrepaymentPanel from '../features/liquidations/RentPrepaymentPanel';
 import RentAccountPanel from '../features/liquidations/RentAccountPanel';
 import OwnerCollections from '../features/liquidations/OwnerCollections';
@@ -57,6 +58,7 @@ const ownerMovementStatus = {
 } as const;
 
 export default function LiquidacionDetalle() {
+    const mobile = useMobileLayout();
     const navigate = useNavigate();
     const location = useLocation();
     const { user } = useAuth();
@@ -169,17 +171,7 @@ export default function LiquidacionDetalle() {
     const canEditNote = canEditLiquidations && liquidacion.estado !== 'ANULADA';
     const latestVoucherVersion = Math.max(0, ...(liquidacion.comprobantes || []).map(voucher => voucher.version)) || undefined;
 
-    return (
-        <div className="ui-page pb-8">
-            {/* Top Navigation & Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-                <button
-                    onClick={goToList}
-                    className="ui-button ui-button-ghost self-start"
-                >
-                    <ChevronLeftIcon className="w-4 h-4" />
-                    Volver
-                </button>
+    const actions = (
                 <div data-testid="liquidation-primary-actions" className="ui-page-actions min-w-0 lg:ml-auto">
                     {canConfirmLiquidations && liquidacion.estado === 'BORRADOR' && (
                         <button
@@ -246,9 +238,22 @@ export default function LiquidacionDetalle() {
                     </MenuItem>                        </MenuItems>
                     </Menu>
                 </div>
+    );
+    return (
+        <div className="ui-page pb-8">
+            {/* Top Navigation & Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+                <button
+                    onClick={goToList}
+                    className="ui-button ui-button-ghost self-start"
+                >
+                    <ChevronLeftIcon className="w-4 h-4" />
+                    Volver
+                </button>
+                {!mobile && actions}
             </div>
 
-            <LiquidationSummary liquidacion={liquidacion} summaries={currencySummaries} canEdit={esEditable && canEditLiquidations} onEditRent={() => setTermsMode('ALQUILER')} onEditFees={() => setTermsMode('HONORARIOS')} rentAccount={cuentaAlquiler} />
+            <LiquidationSummary mobileActions={mobile && actions} liquidacion={liquidacion} summaries={currencySummaries} canEdit={esEditable && canEditLiquidations} onEditRent={() => setTermsMode('ALQUILER')} onEditFees={() => setTermsMode('HONORARIOS')} rentAccount={cuentaAlquiler} />
             <RentAccountPanel key={liquidacion.id} account={cuentaAlquiler} error={cuentaAlquilerError} liquidacion={liquidacion} canCollect={canCreatePayments} canReverse={canReverseTenantPayments} onChanged={() => loadLiquidation(false)} />
             <OwnerCollections liquidacion={liquidacion} onChanged={loadLiquidation} />
 
@@ -503,7 +508,7 @@ export default function LiquidacionDetalle() {
                         {currencySummaries.filter(summary => summary.montoPropietario > 0 || summary.pagadoPropietario > 0).map(summary => (
                             <div key={summary.moneda} className="rounded-2xl border border-orange-100 bg-white p-4">
                                 <p className="text-xs font-semibold uppercase tracking-wide text-orange-800">{summary.moneda} · pagos al propietario</p>
-                                <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
+                                <dl className="mt-3 grid min-w-0 grid-cols-1 gap-2 tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-2 [&_dd]:ml-auto [&_dd]:text-right [&_dd]:[overflow-wrap:anywhere]">
                                     <div><dt className="text-xs font-bold text-gray-600">Neto a entregar</dt><dd className="mt-1 font-semibold text-gray-950">{formatCurrency(summary.importeAEntregarPropietario ?? summary.montoPropietario, summary.moneda)}</dd></div>
                                     <div><dt className="text-xs font-bold text-gray-600">Entregado</dt><dd className="mt-1 font-semibold text-orange-700">{formatCurrency(summary.pagadoPropietario, summary.moneda)}</dd></div>
                                     <div><dt className="text-xs font-bold text-gray-600">Saldo</dt><dd className={`mt-1 font-semibold ${summary.saldoPropietario > 0 ? 'text-status-danger' : 'text-status-success'}`}>{formatCurrency(summary.saldoPropietario, summary.moneda)}</dd></div>
@@ -799,6 +804,7 @@ export default function LiquidacionDetalle() {
             <LiquidationContractModal contractId={showContract ? liquidacion.contratoId : null} onClose={() => setShowContract(false)} />
 
             <PaymentModal
+                liquidacion={liquidacion}
                 operationScope={String(liquidacion.id)}
                 isOpen={isPaymentModalOpen}
                 onClose={() => setIsPaymentModalOpen(false)}
@@ -815,6 +821,7 @@ export default function LiquidacionDetalle() {
 	            />
 
             <OwnerPaymentModal
+                liquidacion={liquidacion}
                 operationEndpoint={`/liquidaciones/${liquidacion.id}/pagar-propietario`}
                 isOpen={isOwnerPaymentModalOpen}
                 onClose={() => setIsOwnerPaymentModalOpen(false)}

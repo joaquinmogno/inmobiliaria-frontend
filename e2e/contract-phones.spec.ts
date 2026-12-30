@@ -90,7 +90,12 @@ test('valida el teléfono, conserva los cambios ante un conflicto y cancelar no 
     await dialog.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
     await expect(dialog.getByRole('alert')).toContainText('Otro usuario modificó este contacto');
     await expect(phone).toHaveValue('+5491123456704');
-    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    const warning = page.waitForEvent('dialog');
+    const close = dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    const popup = await warning;
+    expect(popup.message()).toContain('sin guardar');
+    await popup.accept();
+    await close;
     expect(writes).toHaveLength(1);
     const reopened = await edit(page);
     await expect(reopened.getByLabel('Teléfono de inquilino 1', { exact: true })).toHaveValue('');
