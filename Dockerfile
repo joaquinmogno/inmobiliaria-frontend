@@ -2,6 +2,10 @@ FROM node:24-alpine AS builder
 
 WORKDIR /app
 
+# Browser and build tools stay in the builder. Only dist goes into Nginx.
+RUN apk add --no-cache chromium font-liberation
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+
 COPY package*.json ./
 
 RUN npm ci
@@ -10,7 +14,7 @@ COPY . .
 ARG VITE_API_URL
 ENV VITE_API_URL=${VITE_API_URL}
 
-RUN npm run build
+RUN npm run test:release
 
 FROM nginx:alpine
 

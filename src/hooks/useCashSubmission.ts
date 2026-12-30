@@ -34,14 +34,18 @@ export function useCashSubmission(userId?: number) {
 
     // A negative lookup can race a commit. Keep the same key until the API
     // confirms success or definitively rejects the operation.
-    const verify = async () => {
+    const verify = async (cancel = false) => {
         if (!pending || active.current) return;
         active.current = true;
         setBusy(true);
         try {
-            const { registrada } = await cajachicaService.verify(pending.type, pending.key);
-            if (registrada) clear();
-            return registrada;
+            const result = await (cancel ? cajachicaService.cancelPending : cajachicaService.verify)(pending.type, pending.key);
+            if (result.registrada === true || result.cancelada === true) {
+                clear();
+                return result.registrada ? 'saved' : 'cancelled';
+            }
+            if (cancel || result.registrada !== false) throw new Error('Estado de envío desconocido');
+            return 'unknown';
         } finally {
             active.current = false;
             setBusy(false);
@@ -79,7 +83,7 @@ export function useCashSubmission(userId?: number) {
             clear();
             return 'saved';
         } catch (error) {
-            if (error instanceof ApiError && [400, 404, 409, 422].includes(error.status) && error.code
+            if (!pending && error instanceof ApiError && [400, 404, 409, 422].includes(error.status) && error.code
                 && !error.code.startsWith('IDEMPOTENCY_')) {
                 clear();
                 throw error;

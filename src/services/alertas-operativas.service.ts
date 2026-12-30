@@ -52,7 +52,14 @@ export interface OperationalAlertManagementInput {
 }
 
 export const alertasOperativasService = {
-    getAll: async () => api.get<OperationalAlert[]>('/alertas-operativas'),
+    getAll: async () => {
+        const result = await api.get<OperationalAlert[]>('/alertas-operativas');
+        if (!Array.isArray(result) || result.some(item => !item || typeof item.enlace !== 'string'
+            || typeof item.titulo !== 'string' || typeof item.clave !== 'string')) {
+            throw new Error('No se pudieron verificar las alertas operativas.');
+        }
+        return result;
+    },
     getResponsibles: async () => api.get<AlertResponsible[]>('/alertas-operativas/responsables'),
     saveManagement: async (data: OperationalAlertManagementInput) => api.post<OperationalAlert>('/alertas-operativas/gestiones', data)
 };

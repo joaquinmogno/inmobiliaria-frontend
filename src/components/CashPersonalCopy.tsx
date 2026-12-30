@@ -41,7 +41,7 @@ export default function CashPersonalCopy({ movement, copied }: {
         finally { inFlight.current = false; setBusy(false); }
     };
     if (!available.length && !visibleCopies.length) return null;
-    return <div className="mt-2 flex flex-wrap justify-end gap-1 text-xs">
+    return <div className="flex flex-wrap justify-end gap-1 text-xs">
         {visibleCopies.map(copy => {
             const target = destinations.find(item => item.value === copy.ambito)!;
             const query = new URLSearchParams({ periodo: copy.fecha.slice(0, 7), q: copy.detalle, estado: 'TODOS' });

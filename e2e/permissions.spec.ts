@@ -53,6 +53,9 @@ function buildUser(overrides: Partial<Record<string, unknown>> = {}) {
 
 async function mockApi(page: Page, user: ReturnType<typeof buildUser>) {
   let contractDraft: any = null;
+  for (const resource of ['alertas-operativas', 'alertas-operativas/responsables', 'cuentas-bancarias*', 'tarjetas/*', 'cajachica/cierres', 'cajachica/operaciones-recientes*']) {
+    await page.route('**/api/' + resource, route => route.fulfill({ json: [] }));
+  }
   await page.route("**/api/auth/login", async route => {
     await route.fulfill({
       status: 200,

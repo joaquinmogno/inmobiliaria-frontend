@@ -26,6 +26,8 @@ test('descarta saldos tardíos, bloquea cierres sin resumen y permite reintentar
   await expect(page.getByRole('button', { name: /^Mes:/ })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Nuevo Movimiento' }).tap();
   const closeWindow = page.getByRole('button', { name: 'Cerrar ventana' });
+  const panel = page.locator('[data-modal-panel]').first();
+  await expect.poll(() => panel.evaluate(element => element.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length)).toBe(0);
   const box = await closeWindow.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);

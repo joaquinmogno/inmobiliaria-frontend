@@ -1,6 +1,7 @@
+import CancelPendingSubmission from '../components/CancelPendingSubmission';
 import CashBalances from '../components/CashBalances';
 import RecentOperations from '../components/RecentOperations';
-import CashClosingDialog from '../components/CashClosingDialog';
+import CashClosures from '../features/cash/CashClosures';
 import { emptyMovement, emptyTransfer, useCashSubmission } from '../hooks/useCashSubmission';
 import { useCashSummary } from '../hooks/useCashSummary';
 import CreditCardSelector from '../components/CreditCardSelector';
@@ -15,7 +16,7 @@ import LoadingState from '../components/LoadingState';
 import MovementReceiptModal from '../components/MovementReceiptModal';
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { cajachicaService, type MovimientoCaja, type CierreCaja, type CuentaCaja, type PersonalMovementCopy } from "../services/cajachica.service";
+import { cajachicaService, type MovimientoCaja, type PersonalMovementCopy } from "../services/cajachica.service";
 import NumericInput from "../components/NumericInput";
 import { useAuth } from "../context/AuthContext";
 import { hasPermission } from "../utils/permissions";
@@ -42,7 +43,7 @@ import AppSelect from "../components/AppSelect";
 import ReversalModal from "../components/ReversalModal";
 import ConfirmationModal from "../components/ConfirmationModal";
 import { toast } from "react-hot-toast";
-import { currentMonthInput, formatDate, formatDateTime, formatMonthYear, todayDateInput } from "../utils/date";
+import { currentMonthInput, formatDate, todayDateInput } from "../utils/date";
 import ActiveFilterChips from "../components/ActiveFilterChips";
 import { cuentasBancariasService, type CuentaBancaria } from "../services/cuentas-bancarias.service";
 import LocalizedFilePicker from "../components/LocalizedFilePicker";
@@ -62,13 +63,6 @@ const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, mon
 const parseDay = (value: string | null, year: number, month: number) =>
     value && /^([1-9]|[12]\d|3[01])$/.test(value) && Number(value) <= daysInMonth(year, month) ? value : '';
 
-type CashClosingTarget = { cuenta: CuentaCaja; moneda: Moneda; label: string; cuentaBancariaId?: number };
-
-const CASH_CLOSING_TARGETS: CashClosingTarget[] = [
-    { cuenta: 'CAJA', moneda: 'ARS', label: 'Caja ARS' },
-    { cuenta: 'CAJA', moneda: 'USD', label: 'Caja USD' }
-];
-
 export default function CajaChica() {
     const { error: formError, setError: setFormError, reportError, formRef } = useFormError();
     const { user } = useAuth();
@@ -87,7 +81,7 @@ export default function CajaChica() {
         movement.id === movementId ? { ...movement, copiasPersonales: [...(movement.copiasPersonales || []).filter(item => item.ambito !== copy.ambito), copy] } : movement
     ));
     const { pending, submit, busy, verify } = useCashSubmission(user?.id);
-    const [closingTarget, setClosingTarget] = useState<{ target: CashClosingTarget; period: string; balance: number }>();
+
     const [total, setTotal] = useState(0);
     const [totalPages, setTotalPages] = useState(1);
     const [searchTerm, setSearchTerm] = useState(() => searchParams.get('q') ?? readPersistedFilter("caja-chica"));
@@ -114,7 +108,7 @@ export default function CajaChica() {
     const [receiptMovement, setReceiptMovement] = useState<number | null>(null);
     const [pendingAttachments, setPendingAttachments] = useState<File[]>([]);
     const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
-    const [cierres, setCierres] = useState<CierreCaja[]>([]);
+
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
@@ -170,16 +164,6 @@ export default function CajaChica() {
     useEffect(() => {
         refreshData(currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay);
     }, [currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay]);
-
-    const refreshClosures = async () => {
-        try {
-            setCierres(await cajachicaService.getCierres());
-        } catch (error) {
-            console.error("Error loading cash closings:", error);
-        }
-    };
-
-    useEffect(() => { void refreshClosures(); }, []);
 
     useEffect(() => {
         cuentasBancariasService.getAll(true).then(setCuentasBancarias).catch(error => {
@@ -238,7 +222,7 @@ export default function CajaChica() {
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
         setFormError("");
-        if (pending?.type === 'movimiento' && pending.files.some((name, index) => formData.comprobantes[index]?.name !== name)) {
+        if (pending?.type === 'movimiento' && (pending.files.length !== formData.comprobantes.length || pending.files.some((name, index) => formData.comprobantes[index]?.name !== name))) {
             setFormError('Seleccioná los comprobantes del envío pendiente en el orden original. ' + pending.files.join(', '));
             return;
         }
@@ -255,14 +239,19 @@ export default function CajaChica() {
         if (currentPage === 1) void refreshData(1, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay);
     };
 
-    const verifyPending = async () => {
+    const verifyPending = async (cancel = false) => {
         if (!pending) return;
         try {
-            const saved = await verify();
-            if (saved) {
+            const saved = await verify(cancel);
+            if (saved === 'cancelled') {
+                setFormData(emptyMovement());
+                setTransferData(emptyTransfer());
+                setFormError('');
+                toast.success('Envío cancelado. Podés iniciar una nueva operación.');
+            } else if (saved === 'saved') {
                 afterSave();
                 toast.success('La operación ya estaba registrada.');
-            } else if (saved === false) {
+            } else if (saved === 'unknown') {
                 const missing = pending.type === 'movimiento' && !pending.data.comprobantes.length && pending.files.length;
                 setFormError(missing ? 'Volvé a seleccionar los comprobantes para reintentar con el mismo identificador. ' + pending.files.join(', ')
                     : 'Todavía no se confirmó el envío. Podés reintentar con el mismo identificador.');
@@ -379,55 +368,7 @@ export default function CajaChica() {
         refreshSummary();
         await refreshData(currentPage, debouncedSearch, tipoFilter, estadoFilter, cuentaFilter, selectedMonth, selectedYear, selectedDay);
     };
-    const getCashClosing = (target: CashClosingTarget) => cierres.find(cierre => (
-        cierre.periodo.slice(0, 10) === selectedPeriod
-        && cierre.cuenta === target.cuenta
-        && cierre.moneda === target.moneda
-        && (target.cuenta === 'CAJA' ? !cierre.cuentaBancariaId : cierre.cuentaBancariaId === target.cuentaBancariaId)
-    ));
-
-    const getLedgerBalance = (target: CashClosingTarget) => {
-        const ledger = meta?.saldoAlCierre?.[target.moneda];
-        if (!ledger) return undefined;
-        if (target.cuentaBancariaId) {
-            // An active bank account without any movements has no ledger entry.
-            if (!ledger.cuentasBancarias) return undefined;
-            return Number(ledger.cuentasBancarias[String(target.cuentaBancariaId)]?.saldo ?? 0);
-        }
-        const amount = ledger.cuentas?.[target.cuenta]?.saldo;
-        return amount == null ? undefined : Number(amount);
-    };
-
-    const handleReopenPeriod = async (target: CashClosingTarget, closing: CierreCaja) => {
-        if (closing.estado !== 'CERRADO') return;
-        const motivo = window.prompt(`Motivo para reabrir ${target.label} de ${formatMonthYear(selectedPeriod)}. Esta acción quedará auditada:`);
-        if (motivo === null) return;
-        if (motivo.trim().length < 5) {
-            toast.error('Indicá un motivo de al menos 5 caracteres para reabrir el período.');
-            return;
-        }
-        try {
-            await cajachicaService.reabrirPeriodo(closing.id, motivo.trim());
-            await refreshClosures();
-            toast.success(`${target.label} reabierto. Podés registrar la corrección y cerrarlo nuevamente.`);
-        } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'No se pudo reabrir la caja');
-        }
-    };
-
     const selectedPeriod = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`;
-    const closingTargets: CashClosingTarget[] = [
-        ...CASH_CLOSING_TARGETS,
-        ...cuentasBancarias.map(cuenta => ({
-            cuenta: 'BANCO' as const,
-            moneda: cuenta.moneda,
-            cuentaBancariaId: cuenta.id,
-            label: `${cuenta.banco} — ${cuenta.nombre} ${cuenta.moneda}`
-        })),
-        ...cierres
-            .filter(cierre => cierre.periodo.slice(0, 10) === selectedPeriod && cierre.cuenta === 'BANCO' && !cierre.cuentaBancariaId)
-            .map(cierre => ({ cuenta: 'BANCO' as const, moneda: cierre.moneda, label: `Banco general (cierre histórico) ${cierre.moneda}` }))
-    ];
     const activeAccountsFor = (moneda: Moneda) => cuentasBancarias.filter(cuenta => cuenta.activa && cuenta.moneda === moneda);
     const accountLabel = (movimiento: MovimientoCaja) => movimiento.tarjetaDescripcion ? movimiento.tarjetaDescripcion : movimiento.cuenta === 'CAJA'
         ? 'Caja'
@@ -468,7 +409,8 @@ export default function CajaChica() {
 
             {canCreate && pending && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                 <p className="min-w-0 break-words">Envío sin confirmar · {pending.type} · {pending.data.concepto} · {formatCurrency(pending.data.monto, pending.data.moneda)}. Verificá el resultado antes de volver a registrar.</p>
-                <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={verifyPending}>Verificar envío pendiente</button>
+                <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={() => void verifyPending()}>Verificar envío pendiente</button>
+                <CancelPendingSubmission busy={busy} onConfirm={() => verifyPending(true)} />
             </div>}
             <FilterBar collapsibleOnDesktop toolbar={
                 <div className="grid grid-cols-2 gap-2 sm:flex">
@@ -540,52 +482,8 @@ export default function CajaChica() {
             <CashBalances {...summary} selectedPeriod={selectedPeriod} />
             </header>
 
-            <details aria-labelledby="cash-closing-title" className="ui-panel group p-3">
-                <summary className="cursor-pointer text-sm font-semibold text-gray-900">
-                    <span id="cash-closing-title">Cierres por cuenta y moneda</span><span className="hidden group-open:inline sm:inline"> · Período {formatMonthYear(selectedPeriod)}</span>
-                    <span className="ml-2 hidden flex-wrap gap-2 font-normal group-open:inline-flex sm:inline-flex text-slate-600">{closingTargets.length} cuentas / monedas · {closingTargets.filter(target => getCashClosing(target)?.estado === 'CERRADO').length} cerradas · {closingTargets.filter(target => getCashClosing(target)?.estado === 'REABIERTO').length} reabiertas · {closingTargets.filter(target => !getCashClosing(target)).length} abiertas</span>
-                </summary>
-                <p className="mt-3 text-sm text-gray-600">Cada conciliación bloquea únicamente los movimientos de esa cuenta, moneda y período.</p>
-                <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    {closingTargets.map(target => {
-                        const closing = getCashClosing(target);
-                        const isClosed = closing?.estado === 'CERRADO';
-                        const stateLabel = isClosed ? 'Cerrado' : closing?.estado === 'REABIERTO' ? 'Reabierto' : 'Abierto';
-                        const stateTone = isClosed
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                            : closing?.estado === 'REABIERTO'
-                                ? 'border-amber-200 bg-amber-50 text-amber-950'
-                                : 'border-gray-200 bg-gray-50 text-gray-800';
-                        const saldoSistema = getLedgerBalance(target);
-                        return <article key={`${target.cuenta}-${target.cuentaBancariaId || 'caja'}-${target.moneda}`} className={`min-w-0 rounded-xl border p-4 ${stateTone}`}>
-                            <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                    <h3 className="break-words font-semibold">{target.label}</h3>
-                                    <p className="mt-1 text-xs font-bold uppercase tracking-wide">{stateLabel}</p>
-                                </div>
-                                {isClosed ? <span className="rounded-full bg-white/70 px-2 py-1 text-[10px] font-semibold uppercase">Bloqueado</span> : <span className="rounded-full bg-white/70 px-2 py-1 text-[10px] font-semibold uppercase">Operable</span>}
-                            </div>
-                            <p className="mt-4 text-xs font-bold uppercase tracking-wide">Saldo de sistema</p>
-                            <p className="mt-1 text-lg font-semibold">{saldoSistema === undefined ? '—' : formatCurrency(saldoSistema, target.moneda)}</p>
-                            {closing && <>
-                                <p className="mt-3 text-xs">Declarado {formatCurrency(Number(closing.saldoDeclarado), target.moneda)} · diferencia {formatCurrency(Number(closing.diferencia), target.moneda)}</p>
-                                <p className="mt-1 text-xs">V{closing.version} · {formatDateTime(closing.cerradoEn)} · {closing.cerradoPor.nombreCompleto}</p>
-                                {closing.estado === 'REABIERTO' && <p className="mt-1 text-xs font-semibold">Reabierto: {closing.motivoReapertura || 'sin motivo informado'}</p>}
-                            </>}
-                            <div className="mt-4 flex flex-wrap gap-2">
-                                {canCloseCash && !isClosed && (target.cuenta === 'CAJA' || target.cuentaBancariaId) && <button type="button" disabled={saldoSistema === undefined || !!pending || busy}
-                                    onClick={() => saldoSistema !== undefined && setClosingTarget({ target, period: selectedPeriod, balance: saldoSistema })}
-                                    className="disabled:opacity-50 min-h-11 rounded-lg border border-indigo-300 bg-white px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-50">Cerrar</button>}
-                                {canReopenCash && isClosed && closing && <button type="button" onClick={() => void handleReopenPeriod(target, closing)} className="min-h-10 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100">Reabrir</button>}
-                                {closing && <details className="relative text-xs text-gray-800"><summary className="flex min-h-10 cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3 font-bold hover:bg-gray-50">Historial ({closing.eventos.length})</summary><ol className="absolute right-0 z-20 mt-1 w-72 space-y-1 rounded-lg border border-gray-200 bg-white p-3 shadow-lg">{closing.eventos.map(evento => <li key={evento.id}><span className="font-bold">V{evento.version} · {evento.tipo === 'CIERRE' ? 'Cierre' : 'Reapertura'}</span> · {formatDateTime(evento.fechaCreacion)} · {evento.usuario.nombreCompleto}{evento.motivo ? ` · ${evento.motivo}` : ''}</li>)}</ol></details>}
-                            </div>
-                        </article>;
-                    })}
-                </div>
-            </details>
-
-
-
+            <CashClosures selectedPeriod={selectedPeriod} meta={meta} cuentasBancarias={cuentasBancarias}
+                canCloseCash={canCloseCash} canReopenCash={canReopenCash} locked={busy || !!pending} refreshSummary={refreshSummary} />
             {estadoFilter && <p className="text-sm text-gray-600">Las correcciones incluyen el movimiento original y su reversión, aunque tengan fechas distintas.</p>}
             {cardsError && <p role="alert" className="text-sm text-red-700">{cardsError}</p>}
             {cuentaFilter.startsWith('TARJETA') && !isLoading && !loadError
@@ -702,19 +600,21 @@ export default function CajaChica() {
                                     <td className="hidden 2xl:table-cell px-6 py-4 whitespace-nowrap text-sm text-content-muted">
                                         {mov.creadoPor?.nombreCompleto || 'Sistema'}
                                     </td>
-                                    <td className={`sticky right-0 z-10 px-6 py-4 text-right shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.65)] ${mov.anuladoEn ? "bg-gray-50" : "bg-white"}`}>
-                                        <CashPersonalCopy movement={mov} copied={copy => copiedMovement(mov.id, copy)} />
-                                        {!mov.transferenciaInternaId && !mov.reversionDeId && <button type="button" onClick={() => setReceiptMovement(mov.id)} className="inline-flex min-h-[var(--ui-control-height)] items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-indigo-800 hover:bg-indigo-50"><DocumentTextIcon className="h-4 w-4" aria-hidden="true" /> Recibo PDF</button>}
-                                        {((mov.adjuntos?.length || 0) > 0 || (canCreate && !mov.anuladoEn)) && (
-                                            <button type="button" onClick={() => { setMovementForAttachments(mov); setPendingAttachments([]); }} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-50">
-                                                <PaperClipIcon className="h-4 w-4" /> Comprobantes ({mov.adjuntos?.length || 0})
-                                            </button>
-                                        )}
-                                        {canVoid && isManualReversible(mov) && (
-                                            <button type="button" onClick={() => setSelectedMovement(mov)} data-danger-trigger="true" className="destructive-action inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold transition-colors">
-                                                <NoSymbolIcon className="h-4 w-4" /> Anular
-                                            </button>
-                                        )}
+                                    <td className={`sticky right-0 z-10 px-3 py-2 text-right shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.65)] ${mov.anuladoEn ? "bg-gray-50" : "bg-white"}`}>
+                                        <div className="flex flex-wrap items-center justify-end gap-x-1">
+                                            {!mov.transferenciaInternaId && !mov.reversionDeId && <button type="button" onClick={() => setReceiptMovement(mov.id)} className="inline-flex min-h-[var(--ui-control-height)] items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-indigo-800 hover:bg-indigo-50"><DocumentTextIcon className="h-4 w-4" aria-hidden="true" /> Recibo PDF</button>}
+                                            <CashPersonalCopy movement={mov} copied={copy => copiedMovement(mov.id, copy)} />
+                                            {((mov.adjuntos?.length || 0) > 0 || (canCreate && !mov.anuladoEn)) && (
+                                                <button type="button" onClick={() => { setMovementForAttachments(mov); setPendingAttachments([]); }} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-50">
+                                                    <PaperClipIcon className="h-4 w-4" /> Comprobantes ({mov.adjuntos?.length || 0})
+                                                </button>
+                                            )}
+                                            {canVoid && isManualReversible(mov) && (
+                                                <button type="button" onClick={() => setSelectedMovement(mov)} data-danger-trigger="true" className="destructive-action inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold transition-colors">
+                                                    <NoSymbolIcon className="h-4 w-4" /> Anular
+                                                </button>
+                                            )}
+                                        </div>
                                     </td>
                                 </tr>
                             ))
@@ -820,17 +720,6 @@ export default function CajaChica() {
 
 
             {/* Modal de Nuevo Movimiento */}
-            {closingTarget && canCloseCash && meta && closingTarget.period === selectedPeriod && <CashClosingDialog
-                label={closingTarget.target.label} period={selectedPeriod} currency={closingTarget.target.moneda}
-                balance={closingTarget.balance} onClose={() => setClosingTarget(undefined)}
-                onConfirm={async (saldoDeclarado, motivoDiferencia) => {
-                    const { cuenta, cuentaBancariaId, moneda, label } = closingTarget.target;
-                    await cajachicaService.cerrarPeriodo({ periodo: selectedPeriod, cuenta, cuentaBancariaId, moneda, saldoDeclarado, motivoDiferencia });
-                    await refreshClosures();
-                    refreshSummary();
-                    toast.success(label + ' cerrado para el período seleccionado');
-                }}
-            />}
             {isModalOpen && canCreate && (
                 <Dialog open onClose={() => setIsModalOpen(false)} className="ui-backdrop-enter fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end justify-center sm:items-center sm:p-4">
                     <DialogPanel data-modal-panel className="ui-modal-enter flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-h-[90dvh] sm:rounded-2xl">

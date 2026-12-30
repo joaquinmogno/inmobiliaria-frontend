@@ -4,13 +4,16 @@ import { Fragment, useEffect, useState } from "react";
 
 interface ReversalModalProps {
     isOpen: boolean;
+    action?: 'reopen' | 'merge' | 'reverse';
     title: string;
     description: string;
     onClose: () => void;
     onConfirm: (motivo: string) => Promise<void>;
 }
 
-export default function ReversalModal({ isOpen, title, description, onClose, onConfirm }: ReversalModalProps) {
+export default function ReversalModal({ isOpen, action = 'reverse', title, description, onClose, onConfirm }: ReversalModalProps) {
+    const reopen = action === 'reopen';
+    const merge = action === 'merge';
     const [motivo, setMotivo] = useState("");
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -36,7 +39,7 @@ export default function ReversalModal({ isOpen, title, description, onClose, onC
             await onConfirm(normalizedReason);
             onClose();
         } catch (submissionError) {
-            setError(submissionError instanceof Error ? submissionError.message : "No se pudo completar la anulación.");
+            setError(submissionError instanceof Error ? submissionError.message : "No se pudo completar la operación.");
         } finally {
             setIsSubmitting(false);
         }
@@ -60,14 +63,14 @@ export default function ReversalModal({ isOpen, title, description, onClose, onC
                                         <Dialog.Title className="text-lg font-bold text-gray-900">{title}</Dialog.Title>
                                         <Dialog.Description className="mt-1 text-sm text-gray-600">{description}</Dialog.Description>
                                     </div>
-                                    <button type="button" onClick={onClose} disabled={isSubmitting} className="rounded-lg p-1 text-content-muted hover:bg-gray-100 disabled:opacity-50" aria-label="Cerrar">
+                                    <button type="button" onClick={onClose} disabled={isSubmitting} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1 text-content-muted hover:bg-gray-100 disabled:opacity-50" aria-label="Cerrar">
                                         <XMarkIcon className="h-5 w-5" />
                                     </button>
                                 </div>
 
                                 <form onSubmit={handleSubmit} className="mt-5 space-y-4">
                                     <div>
-                                        <label htmlFor="reversal-reason" className="mb-1 block text-sm font-semibold text-gray-700">Motivo de la anulación *</label>
+                                        <label htmlFor="reversal-reason" className="mb-1 block text-sm font-semibold text-gray-700">{merge ? 'Motivo de la fusión' : reopen ? 'Motivo de la reapertura' : 'Motivo de la anulación'} *</label>
                                         <textarea
                                             id="reversal-reason"
                                             rows={3}
@@ -77,16 +80,16 @@ export default function ReversalModal({ isOpen, title, description, onClose, onC
                                             autoFocus
                                             value={motivo}
                                             onChange={(event) => setMotivo(event.target.value)}
-                                            placeholder="Ej. Se registró un importe incorrecto"
+                                            placeholder={merge ? 'Ej. Dos fichas de la misma persona' : 'Ej. Se registró un importe incorrecto'}
                                             className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-amber-500 focus:ring-2 focus:ring-amber-200"
                                         />
-                                        <p className="mt-1 text-xs text-content-muted">La operación original no se borrará y se creará un asiento inverso.</p>
+                                        <p className="mt-1 text-xs text-content-muted">{merge ? 'El motivo se incluirá en la auditoría.' : reopen ? 'La cuenta volverá a admitir movimientos en ese período.' : 'La operación original no se borrará y se creará un asiento inverso.'}</p>
                                     </div>
                                     {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>}
                                     <div className="flex gap-3 border-t border-gray-100 pt-4">
                                         <button type="button" onClick={onClose} disabled={isSubmitting} className="min-h-[var(--ui-control-height)] flex-1 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">Cancelar</button>
                                         <button type="submit" disabled={isSubmitting || motivo.trim().length < 5} className="min-h-[var(--ui-control-height)] flex-1 rounded-xl bg-status-warning px-4 py-2 text-sm font-bold text-white hover:bg-status-warning-strong disabled:cursor-not-allowed disabled:opacity-50">
-                                            {isSubmitting ? "Anulando…" : "Anular y revertir"}
+                                            {isSubmitting ? 'Procesando…' : merge ? 'Fusionar' : reopen ? 'Confirmar reapertura' : 'Anular y revertir'}
                                         </button>
                                     </div>
                                 </form>

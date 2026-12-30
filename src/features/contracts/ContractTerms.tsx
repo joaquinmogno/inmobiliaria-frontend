@@ -1,3 +1,4 @@
+import OptionalTerms from './OptionalTerms';
 import { useEffect, useState } from 'react';
 import { BanknotesIcon, PlusCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import FieldError from '../../components/FieldError';
@@ -120,9 +121,9 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                     <FieldError id="contract-rent-amount" message={validation.errors['contract-rent-amount']} />
                 </div>
             </div>
-            <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
+            <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50 p-3 sm:p-4">
                 <label htmlFor="contract-management-fee-rate" className="block text-sm font-bold text-indigo-950">Honorarios mensuales de gestión (%)</label>
-                <p className="mt-1 text-xs text-indigo-900">Los abona siempre el propietario. Se calculan únicamente sobre el alquiler mensual vigente y se descuentan de su liquidación.</p>
+                <p className="hidden sm:block mt-1 text-xs text-indigo-900">Los abona siempre el propietario. Se calculan únicamente sobre el alquiler mensual vigente y se descuentan de su liquidación.</p>
                 <NumericInput
                     {...validation.inputProps('contract-management-fee-rate')}
                     name="porcentajeHonorarios"
@@ -153,7 +154,7 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                 <h4 className="text-sm font-semibold text-indigo-900 uppercase tracking-wide">
                     Administración
                 </h4>
-                <p className="text-xs text-content-muted">¿La inmobiliaria administra este contrato mensualmente?</p>
+                <p className="hidden sm:block text-xs text-content-muted">¿La inmobiliaria administra este contrato mensualmente?</p>
             </div>
             <div className="flex items-center">
                 <span className={`mr-3 text-xs font-bold ${!formData.administrado ? 'text-indigo-600' : 'text-gray-600'}`}>NO</span>
@@ -162,7 +163,7 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                     aria-label="La inmobiliaria administra el contrato"
                     aria-pressed={formData.administrado}
                     onClick={() => setFormData(prev => ({ ...prev, administrado: !prev.administrado }))}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${formData.administrado ? 'bg-indigo-600' : 'bg-gray-200'}`}
+                    className={`contract-toggle relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${formData.administrado ? 'bg-indigo-600' : 'bg-gray-200'}`}
                 >
                     <span
                         className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${formData.administrado ? 'translate-x-6' : 'translate-x-1'}`}
@@ -209,10 +210,10 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                     <FieldError id="contract-end-date" message={validation.errors['contract-end-date']} />
                 </div>
                 </div>
-                <div className="mt-4 flex items-center justify-between rounded-lg border border-gray-200 bg-white px-4 py-3">
+                <div className="mt-4 flex items-center justify-between rounded-lg border border-gray-200 bg-white px-2 py-2 sm:px-4 sm:py-3">
                     <div>
                         <p className="text-sm font-semibold text-gray-800">Actualización de alquiler</p>
-                        <p className="text-xs text-content-muted">Define si este contrato tendrá una actualización programada.</p>
+                        <p className="hidden sm:block text-xs text-content-muted">Define si este contrato tendrá una actualización programada.</p>
                     </div>
                     <div className="flex items-center">
                         <span className={`mr-3 text-xs font-bold ${!formData.requiereActualizacion ? 'text-indigo-600' : 'text-gray-600'}`}>NO</span>
@@ -227,7 +228,7 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                                 tipoAjuste: prev.requiereActualizacion ? "" : prev.tipoAjuste,
                                 porcentajeActualizacion: prev.requiereActualizacion ? "" : prev.porcentajeActualizacion
                             }))}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${formData.requiereActualizacion ? 'bg-indigo-600' : 'bg-gray-200'}`}
+                            className={`contract-toggle relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${formData.requiereActualizacion ? 'bg-indigo-600' : 'bg-gray-200'}`}
                         >
                             <span
                                 className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${formData.requiereActualizacion ? 'translate-x-6' : 'translate-x-1'}`}
@@ -296,21 +297,26 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                 </div>
             </div>}
 
-        <div className="border-t border-slate-200 pt-6"><h3 className="text-base font-semibold text-slate-900">Acuerdos e información opcional</h3><p className="mt-1 text-sm text-slate-600">Completá sólo lo que corresponda. Si registrás un cobro o una transferencia, indicá también su medio y cuenta.</p></div>
+        <h3 className="border-t border-slate-200 pt-4 text-base font-semibold text-slate-900">Acuerdos e información opcional</h3>
+        <OptionalTerms title="Cobro y entrega" summary={['Vence el día ' + formData.diaVencimiento,
+            formData.modalidadCobroInquilino, formData.modalidadPagoPropietario].filter(Boolean).join(' · ')}>
         <section className="rounded-xl border border-gray-200 bg-white p-4">
             <h4 className="text-sm font-semibold uppercase tracking-wide text-indigo-900">Pago del alquiler y entrega al propietario</h4>
             <p className="mt-1 text-xs text-gray-600">Estas modalidades son las acordadas. Cada cobro y entrega conservará el medio realmente utilizado.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <label className="text-sm font-medium text-gray-800">Día de vencimiento
-                    <NumericInput decimalPlaces={0} min="1" max="31" value={formData.diaVencimiento} onChange={value => setFormData(current => ({ ...current, diaVencimiento: String(value) }))} className="mt-1 w-full rounded-lg border-gray-300" />
+                    <NumericInput {...validation.inputProps('contract-due-day')} decimalPlaces={0} min="1"  max="31" value={formData.diaVencimiento} onChange={value => setFormData(current => ({ ...current, diaVencimiento: String(value) }))} className="mt-1 w-full rounded-lg border-gray-300" />
+                    <FieldError id="contract-due-day" message={validation.errors['contract-due-day']} />
                 </label>
                 <div><label className="text-sm font-medium text-gray-800">Cobro acordado con inquilino</label><AppSelect ariaLabel="Cobro acordado con inquilino" value={formData.modalidadCobroInquilino} onChange={value => setFormData(current => ({ ...current, modalidadCobroInquilino: value, cuentaCobroAcordadaId: value === 'TRANSFERENCIA' ? current.cuentaCobroAcordadaId : '' }))} options={[{ value: '', label: 'Sin acordar' }, ...PAYMENT_METHOD_OPTIONS]} className="mt-1" /></div>
                 <div><label className="text-sm font-medium text-gray-800">Pago acordado con propietario</label><AppSelect ariaLabel="Pago acordado con propietario" value={formData.modalidadPagoPropietario} onChange={value => setFormData(current => ({ ...current, modalidadPagoPropietario: value }))} options={[{ value: '', label: 'Sin acordar' }, ...PAYMENT_METHOD_OPTIONS]} className="mt-1" /></div>
             </div>
             {formData.modalidadCobroInquilino === 'TRANSFERENCIA' && <div className="mt-3"><label className="text-sm font-medium text-gray-800">Cuenta acordada para recibir la transferencia</label><AppSelect {...validation.ariaProps('contract-agreed-account')} ariaLabel="Cuenta acordada para recibir la transferencia" value={formData.cuentaCobroAcordadaId} onChange={value => { validation.clear('contract-agreed-account'); setFormData(current => ({ ...current, cuentaCobroAcordadaId: value })); }} options={[{ value: '', label: 'Seleccionar cuenta bancaria' }, ...cuentasBancarias.filter(account => account.activa && account.moneda === formData.moneda).map(account => ({ value: String(account.id), label: `${account.banco} · ${account.nombre}` }))]} className="mt-1" /><p className="mt-1 text-xs text-gray-600">Se mostrará por nombre y banco en la liquidación y el comprobante.</p><FieldError id="contract-agreed-account" message={validation.errors['contract-agreed-account']} /></div>}
         </section>
+        </OptionalTerms>
 
         {/* ─── Servicios y gastos ─── */}
+        <OptionalTerms title="Servicios y gastos" summary={formData.serviciosGastos.length ? formData.serviciosGastos.length + ' conceptos' : 'Sin conceptos'}>
         <section className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -385,9 +391,13 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                 </div>
             )}
         </section>
+        </OptionalTerms>
 
         {/* ─── Honorarios por Alta de Contrato ─── */}
         {!editingContract && (
+            <OptionalTerms title="Honorario inicial" summary={Number(formData.honorarioInicial) > 0
+                ? formData.monedaHonorarioInicial + ' ' + formatCurrency(Number(formData.honorarioInicial), formData.monedaHonorarioInicial)
+                : 'Sin cobro inicial'}>
             <div className="bg-green-50 p-4 rounded-xl border border-green-100">
                 <h4 className="text-sm font-semibold text-green-900 mb-3 uppercase tracking-wide">
                     Honorarios por Alta de Contrato
@@ -401,14 +411,21 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                             Monto Honorario de Alta
                         </label>
                         <NumericInput
-                            id="contract-initial-fee"
+                            {...validation.inputProps('contract-initial-fee')}
                             name="honorarioInicial"
                             className="w-full rounded-lg border-green-300 bg-white shadow-sm focus:border-green-500 focus:ring-green-500 sm:text-sm py-2 px-3"
                             placeholder="Monto a cobrar hoy..."
                             value={formData.honorarioInicial}
-                            onChange={(val) => setFormData(prev => ({ ...prev, honorarioInicial: val.toString() }))}
+                            onChange={val => {
+                                if (!val) {
+                                    validation.clear('contract-initial-fee-method');
+                                    validation.clear('contract-initial-fee-bank');
+                                }
+                                setFormData(prev => ({ ...prev, honorarioInicial: val.toString() }));
+                            }}
                             icon={<span className="text-sm font-semibold text-green-700">{formData.monedaHonorarioInicial === 'USD' ? 'US$' : '$'}</span>}
                         />
+                        <FieldError id="contract-initial-fee" message={validation.errors['contract-initial-fee']} />
                     </div>
                     <div>
                         <label htmlFor="contract-initial-fee-currency" className="block text-xs font-medium text-green-800 mb-1">
@@ -437,7 +454,11 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                             required
                             ariaLabel="Método de pago del honorario inicial"
                             value={formData.honorarioInicialMetodoPago}
-                            onChange={(value) => setFormData(prev => ({ ...prev, honorarioInicialMetodoPago: value, honorarioInicialCuentaBancariaId: value === 'EFECTIVO' ? '' : prev.honorarioInicialCuentaBancariaId }))}
+                            onChange={value => {
+                                validation.clear('contract-initial-fee-method');
+                                if (value === 'EFECTIVO') validation.clear('contract-initial-fee-bank');
+                                setFormData(prev => ({ ...prev, honorarioInicialMetodoPago: value, honorarioInicialCuentaBancariaId: value === 'EFECTIVO' ? '' : prev.honorarioInicialCuentaBancariaId }));
+                            }}
                             options={[
                                 { value: "", label: "Seleccionar un método…", disabled: true },
                                 ...PAYMENT_METHOD_OPTIONS
@@ -454,16 +475,18 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                         ariaLabel="Cuenta bancaria del honorario inicial"
                         required
                         value={formData.honorarioInicialCuentaBancariaId}
-                        onChange={value => setFormData(prev => ({ ...prev, honorarioInicialCuentaBancariaId: value }))}
+                        onChange={value => { validation.clear('contract-initial-fee-bank'); setFormData(prev => ({ ...prev, honorarioInicialCuentaBancariaId: value })); }}
                         options={[{ value: '', label: cuentasBancarias.some(cuenta => cuenta.moneda === formData.monedaHonorarioInicial) ? 'Seleccionar cuenta' : 'No hay cuentas activas para esta moneda' }, ...cuentasBancarias.filter(cuenta => cuenta.moneda === formData.monedaHonorarioInicial).map(cuenta => ({ value: String(cuenta.id), label: `${cuenta.banco} — ${cuenta.nombre}` }))]}
                         buttonClassName="border-green-300 focus-visible:border-green-500 focus-visible:ring-green-100"
                     />
                     <FieldError id="contract-initial-fee-bank" message={validation.errors['contract-initial-fee-bank']} />
                 </div>}
             </div>
+            </OptionalTerms>
         )}
 
         {/* ─── Observaciones ─── */}
+        <OptionalTerms title="Observaciones" summary={formData.observations.trim().slice(0, 55) || 'Sin observaciones'}>
         <div>
             <label htmlFor="contract-observations" className="block text-xs font-medium text-gray-700 mb-1">
                 Observaciones (opcional)
@@ -478,5 +501,6 @@ export default function ContractTerms({ formData, setFormData, handleChange, val
                 onChange={handleChange}
             />
         </div>
+        </OptionalTerms>
     </>;
 }

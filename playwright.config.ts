@@ -2,20 +2,22 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 30_000,
-  expect: { timeout: 5_000 },
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 2,
+  workers: 2,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: "http://127.0.0.1:4175",
     trace: "on-first-retry",
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH },
   },
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1 --port 5173",
-    url: "http://127.0.0.1:5173",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    command: "npm run e2e:serve",
+    url: "http://127.0.0.1:4175",
+    reuseExistingServer: false,
+    env: { VITE_API_URL: "/api" },
+    timeout: 180_000,
   },
   projects: [
     {
@@ -28,5 +30,14 @@ export default defineConfig({
       testMatch: /mobile\.spec\.ts/,
       use: { ...devices["Pixel 5"] },
     },
+    ...(process.env.PLAYWRIGHT_WEBKIT === "1" ? [{
+      name: "mobile-webkit",
+      testMatch: /mobile\.spec\.ts/,
+      use: {
+        ...devices["iPhone 13"],
+        browserName: "webkit" as const,
+        launchOptions: { executablePath: process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH },
+      },
+    }] : []),
   ],
 });

@@ -40,7 +40,7 @@ for (const width of [1280, 1366, 390]) {
     const usd = page.getByTestId('dashboard-currency-summary').filter({ hasText: 'Finanzas en USD' });
     await expect(ars).toContainText('$250.760');
     await expect(usd).toContainText('US$3.500');
-    await expect(ars).toContainText('Pendiente de propietarios');
+    await expect(ars).toContainText('A entregar a propietarios');
     await page.goto('/liquidaciones');
     const row = page.getByRole('button', { name: /Caso QA del informe.*Abrir propiedad/ });
     for (const amount of ['$115.000,00 ARS', 'US$100,00 USD', '$55.000,00 ARS']) await expect(row).toContainText(amount);

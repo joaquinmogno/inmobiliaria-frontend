@@ -1,7 +1,7 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 
 // Headless Chromium normally hides native scrollbars; exercise the actual track and thumb.
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 const user = { id: 1, email: 'admin@test.local', fullName: 'Administrador', nombreCompleto: 'Administrador', tipo: 'ADMIN', role: 'ADMIN', permissions: [], inmobiliaria: { id: 1, nombre: 'PropControl' } };
 const contract = { id: 1, version: 1, estado: 'ACTIVO', moneda: 'ARS', fechaInicio: '2026-01-01', fechaFin: '2027-12-31', montoAlquiler: 500000, montoHonorarios: 25000, diaVencimiento: 10, administrado: true, observaciones: 'Detalle de contrato. '.repeat(80), propiedad: { id: 1, direccion: 'Inmueble de prueba' }, propietarios: [], inquilinos: [], historialRenovaciones: [], actualizaciones: [], auditLogs: [] };
@@ -51,6 +51,10 @@ for (const width of [390, 1280]) {
             await expect(panel).toBeVisible();
             // Wait for opening transitions before measuring the native scrollbar.
             await expect.poll(() => panel.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length)).toBe(0);
+            if (modal === 'new-contract' && width === 390) {
+                await panel.getByRole('button', { name: 'Paso 2 · Condiciones' }).click();
+                await panel.locator('summary').filter({ hasText: 'Observaciones' }).click();
+            }
             const note = panel.locator('textarea').first();
             if (await note.count()) await note.fill('Nota escrita antes de desplazar');
             const bounds = await panel.boundingBox();

@@ -196,3 +196,24 @@ test('el acceso a renovar sigue requiriendo permiso para crear contratos', async
     await expect(page.getByRole('heading', { name: 'Cabildo 1532 · Piso 14 · Depto. C', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'RENOVAR CONTRATO', exact: true })).toHaveCount(0);
 });
+
+test('renovar desde una pantalla de 320 px permite revisar y guardar sin cambiar el contrato anterior', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const { requests } = await setup(page);
+    await renew(page);
+    const dialog = await expectPreloaded(page);
+    await expect(dialog.locator('#contract-rent-amount')).toBeHidden();
+    await dialog.getByRole('button', { name: /Paso 2/ }).click();
+    await dialog.locator('#contract-rent-amount').fill('1.200,75');
+    await dialog.locator('summary').filter({ hasText: 'Observaciones' }).click();
+    await expect(dialog.locator('#contract-observations')).toBeVisible();
+    await dialog.getByRole('button', { name: /Paso 4/ }).click();
+    expect(await dialog.locator('#contract-form').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await dialog.getByRole('button', { name: 'Guardar contrato', exact: true }).click();
+    await expect(page.getByText('Contrato creado correctamente', { exact: true })).toBeVisible();
+    const writes = requests.filter(request => request.method !== 'GET');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/api/contratos' });
+    expect(writes[0].body).toContain('name="contratoAnteriorId"\r\n\r\n7');
+    expect(writes[0].body).toContain('name="montoAlquiler"\r\n\r\n1200.75');
+});

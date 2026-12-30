@@ -119,8 +119,9 @@ test('cierre móvil acepta miles, centavos, negativos y cero, y exige justificar
   expect(response.ok(), await response.text()).toBe(true);
   expect(response.request().postDataJSON()).toMatchObject({ saldoDeclarado: 1000.50, periodo: '2022-03-01', moneda: 'ARS', cuenta: 'CAJA' });
   await expect(card.getByText('Cerrado', { exact: true })).toBeVisible();
-  page.once('dialog', popup => popup.accept('Final de prueba de cierre'));
   await card.getByRole('button', { name: 'Reabrir', exact: true }).tap();
+  await page.getByLabel('Motivo de la reapertura').fill('Final de prueba de cierre');
+  await button(page, 'Confirmar reapertura').tap();
   await expect(card.getByText('Reabierto', { exact: true })).toBeVisible();
 });
 
@@ -148,6 +149,7 @@ for (const failAt of [1, 3]) {
       'contract-start-date': '2026-12-01', 'contract-end-date': '2028-11-30', 'contract-initial-fee': '3000,50'
     })) {
       if (id === 'contract-rent-amount') await button(page, 'Siguiente · Condiciones').tap();
+      if (id === 'contract-initial-fee') await page.locator('summary').filter({ hasText: 'Honorario inicial' }).tap();
       await page.locator('#' + id).fill(value);
       await page.locator('#' + id).blur();
     }

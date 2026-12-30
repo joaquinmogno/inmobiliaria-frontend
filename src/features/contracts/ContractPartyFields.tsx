@@ -29,7 +29,7 @@ export default function ContractPartyFields({
         <section id={`contract-${kind}-group`} tabIndex={-1} aria-describedby={validation.errors[`contract-${kind}-group`] ? `contract-${kind}-group-error` : undefined} className="ui-form-section">
             <div className="mb-3 flex items-center justify-between">
                 <h4 className="text-sm font-semibold uppercase tracking-wide text-indigo-900">{title} *</h4>
-                {!editing && <button type="button" onClick={() => onAdd(null)} className="min-h-6 text-xs font-medium text-indigo-700 hover:text-indigo-900">+ AGREGAR OTRO</button>}
+                {!editing && <button type="button" onClick={() => onAdd(null)} className="min-h-11 text-xs font-medium text-indigo-700 hover:text-indigo-900">+ AGREGAR OTRO</button>}
             </div>
             <FieldError id={`contract-${kind}-group`} message={validation.errors[`contract-${kind}-group`]} />
             <div className="space-y-3">

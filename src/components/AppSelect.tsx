@@ -1,6 +1,15 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react';
 import { CheckIcon, ChevronUpDownIcon } from '@heroicons/react/20/solid';
-import { useId, type ReactNode } from 'react';
+import { forwardRef, useId, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+
+// Headless UI computes aria-describedby from its own Description context.
+// Keep external field errors attached to the actual focusable button as well.
+const SelectButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<'button'> & { descriptions?: string }>(
+  function SelectButton({ descriptions, ...props }, ref) {
+    const ids = [props['aria-describedby'], descriptions].filter(Boolean).join(' ');
+    return <button {...props} ref={ref} aria-describedby={ids || undefined} />;
+  }
+);
 
 export interface AppSelectOption {
   value: string;
@@ -52,11 +61,13 @@ export default function AppSelect({
     <Listbox value={value} onChange={onChange} disabled={disabled} name={name}>
       <div className={`relative min-w-0 ${className}`}>
         <ListboxButton
+          as={SelectButton}
+          type="button"
           id={selectId}
           aria-label={accessibleLabel}
           aria-required={required || undefined}
           aria-invalid={ariaInvalid}
-          aria-describedby={ariaDescribedBy}
+          descriptions={ariaDescribedBy}
           className={`ui-field group flex items-center gap-2 text-left ${buttonClassName}`}
         >
           {icon && <span className="shrink-0 text-indigo-500">{icon}</span>}

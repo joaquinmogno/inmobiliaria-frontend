@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../../src/context/AuthContext';
 import MovimientoModal from '../../src/components/MovimientoModal';
 import UpdateContractModal from '../../src/components/UpdateContractModal';
@@ -86,8 +86,8 @@ function Harness() {
         case 'tenant-credit': return <TenantCreditApplicationModal {...common} onApply={async () => {}} creditId={1} saldo={10000} moneda="ARS" debtTargets={[]} />;
         case 'confirmation': return <ConfirmationModal {...common} title="Confirmar operación" message={'Descripción de la operación. '.repeat(35)} onConfirm={noop} />;
         case 'reauthentication': return <><button onClick={() => window.dispatchEvent(new Event('reauthentication-required'))}>Abrir popup</button><ReauthenticationDialog /></>;
-        case 'tenant-payment': return <PaymentModal {...common} suggestedAmount={500000} installments={Array.from({ length: 8 }, (_, index) => ({ id: index + 1, numeroCuota: index + 1, concepto: `Cuota ${index + 1}`, saldo: 1000, total: 1000 }))} />;
-        case 'owner-payment': return <OwnerPaymentModal {...common} owner={{ id: 1, nombreCompleto: 'Propietario de prueba' }} suggestedAmount={475000} disponibleCobrado={475000} />;
+        case 'tenant-payment': return <PaymentModal {...common} liquidacion={sampleLiquidation} onSave={async () => true} suggestedAmount={500000} installments={Array.from({ length: 8 }, (_, index) => ({ id: index + 1, numeroCuota: index + 1, concepto: `Cuota ${index + 1}`, saldo: 1000, total: 1000 }))} />;
+        case 'owner-payment': return <OwnerPaymentModal {...common} liquidacion={sampleLiquidation} onSave={async () => true} owner={{ id: 1, nombreCompleto: 'Propietario de prueba' }} suggestedAmount={475000} disponibleCobrado={475000} />;
         case 'new-contract': return <NewContractModal {...common} />;
         case 'contract-details': return <ContractDetailsModal {...common} contract={sampleContract} onDelete={noop} />;
         case 'new-liquidation': return <NewLiquidationModal {...common} contracts={[sampleContract]} />;
@@ -105,4 +105,4 @@ function Harness() {
     }
 }
 
-createRoot(document.getElementById('root')!).render(<BrowserRouter><AuthProvider><Harness /></AuthProvider></BrowserRouter>);
+createRoot(document.getElementById('root')!).render(<RouterProvider router={createBrowserRouter([{ path: '*', element: <AuthProvider><Harness /></AuthProvider> }])} />);

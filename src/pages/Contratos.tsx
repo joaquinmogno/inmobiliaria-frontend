@@ -1,3 +1,4 @@
+import { useDraftWriter } from '../features/contracts/useDraftWriter';
 import { useContractFiles } from '../components/PendingContractFiles';
 import { getStatusLabel } from '../utils/status';
 import LoadingState from '../components/LoadingState';
@@ -70,6 +71,17 @@ export default function Contratos() {
   const [contractToDelete, setContractToDelete] = useState<number | null>(null);
   const [preparingRenewal, setPreparingRenewal] = useState(false);
 
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingContract, setEditingContract] = useState<Contract | null>(null);
+  const [renewingContract, setRenewingContract] = useState<Contract | null>(null);
+  const [activeDraft, setActiveDraft] = useState<ContractDraft | null>(null);
+  const [drafts, setDrafts] = useState<ContractDraft[]>([]);
+  const rememberDraft = (saved: ContractDraft) => {
+    setActiveDraft(saved);
+    setDrafts(current => [saved, ...current.filter(item => item.id !== saved.id)]);
+  };
+  const writer = useDraftWriter(user?.id, rememberDraft);
+
   const [statusFilter, setStatusFilter] = useState<ContractListStatus>(alertFilter ? 'ACTIVO' : urlStatus);
 
   useEffect(() => {
@@ -78,13 +90,14 @@ export default function Contratos() {
 
   useEffect(() => {
     if (location.state?.openNewContractModal && canCreate) {
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
+      if (writer.pending) return;
       setEditingContract(null);
       setRenewingContract(null);
       setActiveDraft(null);
       setIsModalOpen(true);
-      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
     }
-  }, [location.state, location.pathname, location.search, location.hash, canCreate, navigate]);
+  }, [location.state, location.pathname, location.search, location.hash, canCreate, navigate, writer.pending]);
 
   useEffect(() => {
     const renewId = Number(location.state?.renewContractId);
@@ -216,11 +229,19 @@ export default function Contratos() {
     return addr;
   };
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingContract, setEditingContract] = useState<Contract | null>(null);
-  const [renewingContract, setRenewingContract] = useState<Contract | null>(null);
-  const [activeDraft, setActiveDraft] = useState<ContractDraft | null>(null);
-  const [drafts, setDrafts] = useState<ContractDraft[]>([]);
+  const resumeWrite = async () => {
+    try {
+      if (await writer.recover()) {
+        setEditingContract(null);
+        setRenewingContract(null);
+        setIsModalOpen(true);
+        toast.success('Borrador recuperado. Revisá los documentos antes de continuar.');
+      }
+    } catch (error) {
+      void loadDrafts();
+      toast.error(error instanceof Error ? error.message : 'No se pudo recuperar el borrador.');
+    }
+  };
   const [showDrafts, setShowDrafts] = useState(false);
   const [openingDraftId, setOpeningDraftId] = useState<number | null>(null);
 
@@ -245,6 +266,10 @@ export default function Contratos() {
   const { enqueue, notices } = useContractFiles(user?.id);
 
   const handleCloseModal = () => {
+    if (writer.conflict) {
+      writer.clearConflict();
+      void loadDrafts();
+    }
     createKey.current = null;
     setIsModalOpen(false);
     setEditingContract(null);
@@ -253,6 +278,10 @@ export default function Contratos() {
   };
 
   const handleSaveContract = async (data: any) => {
+    if (writer.conflict) throw new Error('El borrador cambió. Copiá tus cambios y volvé a abrirlo desde Borradores.');
+    if (!editingContract && !renewingContract && writer.pending) {
+      throw new Error('Guardá el borrador pendiente antes de crear el contrato.');
+    }
     let contract: Contract;
     try {
 
@@ -360,16 +389,7 @@ export default function Contratos() {
     additionalFiles: File[];
     additionalFilesType: 'ADENDA' | 'ADJUNTO';
   }, draft: ContractDraft | null, onUploaded: (file: File) => void) => {
-    let saved = draft
-      ? await contractsService.updateDraft(draft.id, data.datos, draft.version)
-      : await contractsService.createDraft(data.datos);
-    const remember = () => {
-      const snapshot = saved;
-      setActiveDraft(snapshot);
-      setDrafts(current => [snapshot, ...current.filter(item => item.id !== snapshot.id)]);
-    };
-    // Keep identity/version immediately, even if the first attachment fails.
-    remember();
+    let saved = await writer.save(data.datos, draft);
     const pending = [
       ...(data.principalFile ? [{ file: data.principalFile, tipo: 'CONTRATO_PRINCIPAL' as const }] : []),
       ...data.additionalFiles.map(file => ({ file, tipo: data.additionalFilesType }))
@@ -381,7 +401,7 @@ export default function Contratos() {
           ...saved.adjuntos.filter(item => item.id !== attachment.id && (tipo !== 'CONTRATO_PRINCIPAL' || item.tipo !== tipo)),
           attachment
         ] };
-        remember();
+        rememberDraft(saved);
         onUploaded(file);
       }
     } catch (error) {
@@ -461,7 +481,7 @@ export default function Contratos() {
 
   const selectedList = contractListOptions.find(option => option.value === statusFilter)!;
   const clearListFilters = () => { setSearchTerm(''); updateStatusFilter('ACTIVO', true); setCurrentPage(1); };
-  const emptyState = isLoading ? <LoadingState compact label="Cargando contratos…" /> : loadError ? <div role="alert" className="p-6 text-sm text-red-800">{loadError}<button type="button" className="ui-button ui-button-secondary mt-3" onClick={() => void refreshData()}>Reintentar</button></div> : <EmptyState filtered={Boolean(searchTerm.trim() || alertFilter) || statusFilter !== 'ACTIVO'} title="Sin contratos activos" onClear={clearListFilters} action={canCreate ? { label: 'Crear contrato', onClick: () => { setEditingContract(null); setRenewingContract(null); setActiveDraft(null); setIsModalOpen(true); } } : undefined} />;
+  const emptyState = isLoading ? <LoadingState compact label="Cargando contratos…" /> : loadError ? <div role="alert" className="p-6 text-sm text-red-800">{loadError}<button type="button" className="ui-button ui-button-secondary mt-3" onClick={() => void refreshData()}>Reintentar</button></div> : <EmptyState filtered={Boolean(searchTerm.trim() || alertFilter) || statusFilter !== 'ACTIVO'} title="Sin contratos activos" onClear={clearListFilters} action={canCreate && !writer.pending ? { label: 'Crear contrato', onClick: () => { setEditingContract(null); setRenewingContract(null); setActiveDraft(null); setIsModalOpen(true); } } : undefined} />;
 
 
 
@@ -498,6 +518,12 @@ export default function Contratos() {
   return (
     <div className="ui-page">
       {notices}
+      {canCreate && writer.pending && !isModalOpen && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <span>Hay un borrador sin confirmar. Recuperalo antes de iniciar otra carga.</span>
+        <button type="button" className="ui-button ui-button-secondary" disabled={writer.recovering} onClick={() => void resumeWrite()}>
+          {writer.recovering ? 'Recuperando…' : 'Recuperar guardado pendiente'}
+        </button>
+      </div>}
       {preparingRenewal && <p role="status" className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-900">Cargando datos para la renovación…</p>}
       {openingContractId !== null && <p role="status" className="text-sm text-gray-600">Cargando contrato…</p>}
       {/* Header & Actions */}
@@ -510,7 +536,7 @@ export default function Contratos() {
         <div className="ui-page-actions">
           {canCreate && (
             <button
-              disabled={preparingRenewal}
+              disabled={preparingRenewal || !!writer.pending || writer.recovering}
               onClick={() => {
                 setEditingContract(null);
                 setRenewingContract(null);
@@ -558,7 +584,7 @@ export default function Contratos() {
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <button type="button" onClick={() => void handleContinueDraft(draft)} disabled={openingDraftId !== null} className="ui-button ui-button-secondary">{openingDraftId === draft.id ? 'Abriendo…' : 'Continuar'}</button>
+                    <button type="button" onClick={() => void handleContinueDraft(draft)} disabled={openingDraftId !== null || !!writer.pending || writer.recovering} className="ui-button ui-button-secondary">{openingDraftId === draft.id ? 'Abriendo…' : 'Continuar'}</button>
                     <button type="button" onClick={() => void handleDeleteDraft(draft)} aria-label={`Eliminar borrador ${draft.resumen.direccion}`} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Eliminar</button>
                   </div>
                 </li>

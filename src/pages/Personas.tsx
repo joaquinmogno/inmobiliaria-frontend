@@ -1,3 +1,4 @@
+import ReversalModal from '../components/ReversalModal';
 import FieldError, { useFieldValidation } from '../components/FieldError';
 import EmptyState from '../components/EmptyState';
 import LoadingState from '../components/LoadingState';
@@ -177,30 +178,19 @@ export default function Personas() {
         }
     };
 
-    const handleMerge = async (target: PersonaCoincidencia) => {
-        if (!editingPersona) return;
-        const approved = await requestConfirmation({
-            title: 'Fusionar personas',
-            message: `Se conservará “${target.nombreCompleto}” como ficha principal. Los contratos, garantías y liquidaciones de “${editingPersona.nombreCompleto}” pasarán a esa ficha. Esta acción queda auditada y no se puede deshacer.`,
-            confirmText: 'Fusionar'
+    const [mergeTarget, setMergeTarget] = useState<PersonaCoincidencia | null>(null);
+    const handleMerge = async (motivo: string) => {
+        if (!editingPersona || !mergeTarget) return;
+        await personasService.merge(editingPersona.id, {
+            personaDestinoId: mergeTarget.id,
+            version: editingPersona.version,
+            motivo: motivo.trim()
         });
-        if (!approved) return;
-        const motivo = window.prompt('Motivo de la fusión (quedará en la auditoría):');
-        if (!motivo?.trim()) return;
-        try {
-            await personasService.merge(editingPersona.id, {
-                personaDestinoId: target.id,
-                version: editingPersona.version,
-                motivo: motivo.trim()
-            });
-            toast.success('Las personas se fusionaron y el historial fue reasignado.');
-            setIsModalOpen(false);
-            setEditingPersona(null);
-            resetForm();
-            loadPersonas();
-        } catch (error) {
-            reportError(error, 'No se pudieron fusionar las personas');
-        }
+        toast.success('Las personas se fusionaron y el historial fue reasignado.');
+        setIsModalOpen(false);
+        setEditingPersona(null);
+        resetForm();
+        loadPersonas();
     };
 
     const resetForm = () => {
@@ -260,6 +250,9 @@ export default function Personas() {
 
     return (
         <div className="ui-page">
+            {mergeTarget && editingPersona && <ReversalModal isOpen title="Fusionar personas" action="merge"
+                description={`Se conservará “${mergeTarget.nombreCompleto}” como ficha principal. Los contratos, garantías y liquidaciones de “${editingPersona.nombreCompleto}” pasarán a esa ficha. Esta acción no se puede deshacer.`}
+                onClose={() => setMergeTarget(null)} onConfirm={handleMerge} />}
             <div className="ui-page-header mb-6">
                 <div>
                     <h1 className="ui-title">Personas</h1>
@@ -479,7 +472,7 @@ export default function Personas() {
                                             <li key={persona.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2">
                                                 <span><strong>{persona.nombreCompleto}</strong> · coincide por {persona.coincidencias.map(item => item.label).join(', ')}</span>
                                                 {editingPersona && canEdit && (
-                                                    <button type="button" onClick={() => handleMerge(persona)} className="rounded-lg border border-amber-500 px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100">
+                                                    <button type="button" onClick={() => setMergeTarget(persona)} className="rounded-lg border border-amber-500 px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100">
                                                         Fusionar en esta ficha
                                                     </button>
                                                 )}

@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
 
-test('el login es utilizable sin desborde horizontal en viewport móvil', async ({ page }) => {
+test('el login es utilizable sin desborde horizontal en viewport móvil', async ({ page, browserName }) => {
   await page.goto('/login');
 
   await expect(page.getByRole('button', { name: /Ingresar a mi cuenta/i })).toBeVisible();
@@ -10,6 +10,7 @@ test('el login es utilizable sin desborde horizontal en viewport móvil', async 
     clientWidth: document.documentElement.clientWidth
   }));
 
-  expect(viewport?.width).toBe(393);
+  const device = devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 5'];
+  expect(viewport?.width).toBe(device.viewport.width);
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
 });

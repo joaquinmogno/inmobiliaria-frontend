@@ -104,6 +104,7 @@ test('contrato muestra errores junto a los campos obligatorios y mantiene las ac
   await page.goto('/contratos');
   await page.getByRole('button', { name: 'Nuevo contrato', exact: true }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Paso 4 · Revisar' }).click();
   const save = dialog.getByRole('button', { name: 'Guardar contrato', exact: true });
   await save.click();
   await expect(page.locator('#contract-property-address')).toBeFocused();
@@ -111,7 +112,7 @@ test('contrato muestra errores junto a los campos obligatorios y mantiene las ac
   await expect(page.locator('#owner-0-name')).toHaveAttribute('aria-describedby', 'owner-0-name-error');
   expect(requests.some(r => r.path === '/api/contratos' && r.method === 'POST')).toBe(false);
   await dialog.locator('form').evaluate(el => { el.scrollTop = el.scrollHeight; });
-  const bounds = await save.boundingBox();
+  const bounds = await dialog.getByRole('button', { name: 'Siguiente · Condiciones' }).boundingBox();
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(844);
   await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
@@ -127,7 +128,9 @@ test('Finanzas Ricardo vincula un importe inválido con su campo y conserva los 
   await dialog.locator('#internal-amount').fill('0');
   await dialog.getByRole('button', { name: 'Guardar movimiento' }).click();
   await expect(dialog.locator('#internal-amount')).toBeFocused();
-  await expect(dialog.locator('#internal-amount-error')).toContainText('mayor a cero');
+  await expect(dialog.locator('#internal-amount')).toHaveAttribute('aria-describedby', /internal-amount-error/);
+  await expect(dialog.locator('#internal-amount-error')).toHaveText('El valor mínimo es 0,01.');
+  expect(requests.filter(r => r.path === '/api/control-interno' && r.method === 'POST')).toHaveLength(0);
   await dialog.locator('#internal-amount').fill('1200,50');
   await expect(dialog.locator('#internal-amount-error')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Guardar movimiento' }).click();

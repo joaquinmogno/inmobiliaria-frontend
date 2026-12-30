@@ -1,3 +1,5 @@
+import CancelPendingSubmission from '../../components/CancelPendingSubmission';
+import { toast } from 'react-hot-toast';
 import { getPhotoFormatError } from '../../utils/documentFiles';
 import CreditCardSelector from '../../components/CreditCardSelector';
 import { isCreditCardMethod } from '../../services/credit-cards.service';
@@ -71,12 +73,14 @@ export default function InternalMovementModal({ service = controlInternoService,
         }
         setData(current => ({ ...current, [key]: value, ...(key === 'metodoPago' ? { tarjetaId: undefined, ...(isCreditCardMethod(value) ? { cuentaPago: '' } : {}) } : {}), ...(key === 'tipo' && value === 'INGRESO' && isCreditCardMethod(current.metodoPago) ? { metodoPago: '', tarjetaId: undefined } : {}) }));
     };
-    const verify = async () => {
+    const verify = async (cancel = false) => {
         if (!pending || sending.current) return;
         sending.current = true;
         setBusy(true); setError('');
         try {
-            if (await service.verify(pending.key)) { saved(); close(); }
+            const state = await service.verify(pending.key, cancel);
+            if (state === 'cancelled') { toast.success('Envío cancelado.'); close(); }
+            else if (state === 'saved') { saved(); close(); }
             else setRetryAllowed(true);
         } catch {
             setError('No se pudo verificar el movimiento. Volvé a intentarlo cuando tengas conexión.');
@@ -116,6 +120,7 @@ export default function InternalMovementModal({ service = controlInternoService,
                 {!retryAllowed ? 'Quedó un envío sin respuesta. Verificá si ya se guardó antes de agregar otro.'
                     : missingFiles ? `Volvé a seleccionar los mismos comprobantes en orden para reintentar el envío. ${pending.files.map(file => file.name).join(', ')}`
                     : 'El envío todavía no figura registrado. Podés reintentarlo con el mismo identificador.'}
+                <div className="mt-2"><CancelPendingSubmission busy={busy} onConfirm={() => verify(true)} /></div>
             </div>}
             <fieldset disabled={busy || !!pending} className="min-w-0 space-y-4"><legend className="mb-3 text-base font-semibold text-slate-900">Datos del movimiento</legend>
             <div className="grid gap-3 sm:grid-cols-2">

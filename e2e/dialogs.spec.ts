@@ -12,6 +12,7 @@ test('el Administrador restablece una contraseña temporal sin exponer enlaces',
   const target = { id: 2, email: 'usuario@test.local', fullName: 'Usuario', nombreCompleto: 'Usuario', tipo: 'USUARIO', role: 'USUARIO', rol: { id: 4, nombre: 'Comercial', activo: true }, activo: true, permissions: [], inmobiliaria: { id: 1, nombre: 'Test' } };
   await page.route('**/api/auth/login', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ csrfToken: 'csrf', user: admin }) }));
   await page.route('**/api/auth/me', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(admin) }));
+  await page.route('**/api/alertas-operativas', route => route.fulfill({ json: [] }));
   await page.route('**/api/usuarios?**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [admin, target], meta: { total: 2, page: 1, limit: 25, totalPages: 1 } }) }));
   await page.route('**/api/roles', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 4, nombre: 'Comercial', activo: true, cantidadUsuarios: 1, permisos: [], fechaCreacion: '', fechaActualizacion: '' }]) }));
   await page.route('**/api/roles/catalogo-permisos', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
@@ -21,11 +22,12 @@ test('el Administrador restablece una contraseña temporal sin exponer enlaces',
   await page.getByLabel('Correo electrónico').fill(admin.email);
   await page.locator('#login-password').fill('Password!2026');
   await page.getByRole('button', { name: /Ingresar a mi cuenta/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
   await page.goto('/usuarios');
   await page.getByRole('button', { name: 'Cambiar contraseña de Usuario', exact: true }).click();
   await page.getByLabel('Nueva contraseña temporal', { exact: true }).fill('NuevaTemporal!2026');
   await page.getByRole('button', { name: 'Restablecer' }).click();
-  expect(sentPassword).toBe('NuevaTemporal!2026');
+  await expect.poll(() => sentPassword).toBe('NuevaTemporal!2026');
   await expect(page.getByText(/Contraseña temporal actualizada/i)).toBeVisible();
 });
 
@@ -176,6 +178,7 @@ test('el catálogo de roles muestra solo capacidades reales y resuelve sus depen
 
   await page.route('**/api/auth/login', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ csrfToken: 'csrf', user: admin }) }));
   await page.route('**/api/auth/me', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(admin) }));
+  await page.route('**/api/alertas-operativas', route => route.fulfill({ json: [] }));
   await page.route('**/api/usuarios?**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [admin], meta: { total: 1, page: 1, limit: 25, totalPages: 1 } }) }));
   await page.route('**/api/roles', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
   await page.route('**/api/roles/catalogo-permisos', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(catalog) }));
@@ -184,6 +187,7 @@ test('el catálogo de roles muestra solo capacidades reales y resuelve sus depen
   await page.getByLabel('Correo electrónico').fill(admin.email);
   await page.locator('#login-password').fill('Password!2026');
   await page.getByRole('button', { name: /Ingresar a mi cuenta/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
   await page.goto('/usuarios');
   await page.getByRole('tab', { name: 'roles' }).click();
   await page.getByRole('button', { name: 'Nuevo rol' }).click();

@@ -178,6 +178,11 @@ async function sendRequest<T>(endpoint: string, options: RequestOptions = {}, re
 
     // Some endpoints might return empty response
     const contentType = response.headers.get('content-type');
+    // A proxy can return the SPA or a sign-in page with HTTP 200 during a
+    // restart. Never turn that page into a successful write or an empty list.
+    if (contentType?.toLowerCase().includes('text/html') && response.status !== 204) {
+        throw new ApiError('No se pudo confirmar la respuesta del servidor. Verificá la operación antes de reintentar.', 502, 'INVALID_API_RESPONSE');
+    }
     if (contentType && contentType.includes('application/json')) {
         return response.json();
     }

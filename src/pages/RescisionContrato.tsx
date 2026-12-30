@@ -1,3 +1,6 @@
+import { useFieldValidation } from '../components/FieldError';
+import { rescissionErrors } from '../features/contracts/rescission-validation';
+import OptionalTerms from '../features/contracts/OptionalTerms';
 import NumericInput from '../components/NumericInput';
 import LoadingState from '../components/LoadingState';
 import { useEffect, useState } from 'react';
@@ -66,6 +69,9 @@ export default function RescisionContrato() {
         load(true).catch(err => setError(err instanceof Error ? err.message : 'No se pudo cargar el contrato')).finally(() => setLoading(false));
     }, [contractId]);
 
+    const validation = useFieldValidation();
+    const fieldError = (name: keyof RescissionForm) => validation.errors[name] &&
+        <span role="alert" id={name + '-error'} className="mt-1 block text-sm font-medium text-red-800">{validation.errors[name]}</span>;
     const [amountErrors, setAmountErrors] = useState<Record<string, boolean>>({});
     const invalidAmounts = Object.values(amountErrors).some(Boolean);
     const checkAmount = (field: keyof RescissionForm, valid: boolean) => {
@@ -73,6 +79,9 @@ export default function RescisionContrato() {
         if (!valid) { setPreview(null); setPreviewHash(null); }
     };
     const change = <K extends keyof RescissionForm>(key: K, value: RescissionForm[K]) => {
+        validation.clear(key);
+        if (key === 'multaImporte') validation.clear('multaResponsable');
+        if (key === 'depositoRetenido') validation.clear('motivoRetencion');
         setForm(current => current ? { ...current, [key]: value } : current);
         setPreview(null); setPreviewHash(null); setError('');
     };
@@ -118,6 +127,15 @@ export default function RescisionContrato() {
 
     const showPreview = async () => {
         if (!form || invalidAmounts) return;
+        const errors = rescissionErrors(form, revision);
+        const first = Object.keys(errors)[0];
+        if (first) {
+            const group = document.getElementById(first)?.closest('details');
+            if (group) group.open = true;
+            validation.showErrors(errors);
+            return;
+        }
+        validation.reset();
         setBusy(true); setError('');
         try {
             const response = await contractsService.previewRescission(contractId, form);
@@ -167,22 +185,22 @@ export default function RescisionContrato() {
     const hasClosure = context.actas.length > 0;
     const isEditable = canEdit && hasKeys && (revision || !hasClosure);
 
-    return <div className="ui-page pb-12">
+    return <div className="ui-page rescission pb-12 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><Link to="/contratos" className="text-sm font-semibold text-orange-700 hover:underline">← Contratos</Link>
+            <div><Link to="/contratos" className="inline-flex min-h-11 items-center text-sm font-semibold text-orange-700 hover:underline">← Contratos</Link>
                 <h1 className="ui-title">{hasClosure ? 'Cierre definitivo' : hasKeys ? 'Liquidación final y cierre pendiente' : 'Entrega de llaves'} · {contrato.direccion}</h1>
-                <p className="mt-1 text-sm text-gray-600">Contrato #{contrato.id} · {contrato.fechaInicio} al {contrato.fechaFin} · {contrato.moneda}</p></div>
+                <p className="mt-1 text-sm text-gray-600">Contrato #{contrato.id} · {formatDate(contrato.fechaInicio)} al {formatDate(contrato.fechaFin)} · {contrato.moneda}</p></div>
             {hasClosure && canEdit && !revision && <button type="button" onClick={loadLatestForRevision} disabled={busy} className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-bold text-white hover:bg-orange-700">Emitir nueva versión del cierre</button>}
         </div>
         <section className={section}>
             <h2 className="font-bold text-gray-900">Datos del contrato</h2>
             <div className="mt-3 grid gap-2 text-sm text-gray-700 sm:grid-cols-2">
                 <p><strong>Inmueble:</strong> {contrato.direccion}{contrato.piso && ` · Piso ${contrato.piso}`}{contrato.departamento && ` · Depto. ${contrato.departamento}`}</p>
-                <p><strong>Vigencia:</strong> {contrato.fechaInicio} al {contrato.fechaFin}</p>
+                <p><strong>Vigencia:</strong> {formatDate(contrato.fechaInicio)} al {formatDate(contrato.fechaFin)}</p>
                 <p><strong>Propietario/s:</strong> {contrato.propietarios.map(p => `${p.nombre}${p.dni ? ` (DNI ${p.dni})` : ''}`).join(', ')}</p>
                 <p><strong>Inquilino/s:</strong> {contrato.inquilinos.map(p => `${p.nombre}${p.dni ? ` (DNI ${p.dni})` : ''}`).join(', ')}</p>
             </div>
-            <p className="mt-3 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-900">{hasKeys ? `Llaves entregadas el ${contrato.fechaEntregaLlaves}. La propiedad está disponible; el alquiler deja de devengarse desde la entrega.` : 'Llaves pendientes: el inmueble no se muestra como disponible.'}</p>
+            <p className="mt-3 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-900">{hasKeys ? `Llaves entregadas el ${formatDate(contrato.fechaEntregaLlaves)}. La propiedad está disponible; el alquiler deja de devengarse desde la entrega.` : 'Llaves pendientes: el inmueble no se muestra como disponible.'}</p>
         </section>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
             <div className="space-y-5">
@@ -199,33 +217,40 @@ export default function RescisionContrato() {
                     </div>
                     <label className="mt-4 flex items-start gap-2 text-sm text-gray-800"><input type="checkbox" checked={keys.inmuebleDesocupado} onChange={e => changeKeys('inmuebleDesocupado', e.target.checked)} /> Confirmo que el inmueble fue entregado desocupado.</label>
                     <button type="button" disabled={busy} onClick={showKeyPreview} className="mt-4 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">Revisar acta de llaves</button>
-                    {keyPreview && <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm"><h3 className="font-bold">Vista previa · entrega de llaves</h3><p className="mt-2">{contrato.direccion} · {keyPreview.snapshot.entrega.fechaEntregaLlaves}{keyPreview.snapshot.entrega.horaEntrega ? ` ${keyPreview.snapshot.entrega.horaEntrega} hs` : ''} · {keyPreview.snapshot.entrega.cantidadLlaves} llaves</p><p>Recibe: {keyPreview.snapshot.entrega.receptorNombre}. Estado: {keyPreview.snapshot.entrega.estadoInmueble}.</p><p className="mt-2 font-semibold">Esto no cancela deudas ni registra pagos.</p><button type="button" disabled={busy} onClick={confirmKeys} className="mt-4 rounded-xl bg-emerald-700 px-5 py-2.5 font-bold text-white disabled:opacity-50">Confirmar entrega y emitir PDF</button></div>}
+                    {keyPreview && <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm"><h3 className="font-bold">Vista previa · entrega de llaves</h3><p className="mt-2">{contrato.direccion} · {formatDate(keyPreview.snapshot.entrega.fechaEntregaLlaves)}{keyPreview.snapshot.entrega.horaEntrega ? ` ${keyPreview.snapshot.entrega.horaEntrega} hs` : ''} · {keyPreview.snapshot.entrega.cantidadLlaves} llaves</p><p>Recibe: {keyPreview.snapshot.entrega.receptorNombre}. Estado: {keyPreview.snapshot.entrega.estadoInmueble}.</p><p className="mt-2 font-semibold">Esto no cancela deudas ni registra pagos.</p><button type="button" disabled={busy} onClick={confirmKeys} className="mt-4 rounded-xl bg-emerald-700 px-5 py-2.5 font-bold text-white disabled:opacity-50">Confirmar entrega y emitir PDF</button></div>}
                 </section>}
                 {isEditable && <section className={section}>
                     <h2 className="text-lg font-bold text-gray-900">3. Preparar cierre sin reclamos</h2>
                     <p className="mt-1 text-sm text-gray-600">La entrega de llaves ya está documentada. La liquidación final puede haberse preparado antes o después; los servicios y el depósito pueden resolverse meses después.</p>
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <label className={labelClass}>Tipo de cierre<select className={inputClass} value={form.tipoCierre} disabled><option value="ANTICIPADA_INQUILINO">Anticipada por decisión del inquilino</option><option value="VENCIMIENTO_ACORDADO">Fin de contrato por acuerdo</option></select></label>
-                        <p className="self-center text-sm text-gray-700">Entrega de llaves: {contrato.fechaEntregaLlaves} · {form.cantidadLlaves} llaves</p>
-                        <label className={`${labelClass} sm:col-span-2`}>Motivo de rescisión *<textarea className={inputClass} rows={2} maxLength={1000} value={form.motivo} onChange={e => change('motivo', e.target.value)} /></label>
+                        <p className="self-center text-sm text-gray-700">Entrega de llaves: {formatDate(contrato.fechaEntregaLlaves)} · {form.cantidadLlaves} llaves</p>
+                        <label className={`${labelClass} sm:col-span-2`}>Motivo de rescisión *<textarea {...validation.ariaProps('motivo')} className={inputClass} rows={2} maxLength={1000} value={form.motivo} onChange={e => change('motivo', e.target.value)} />{fieldError('motivo')}</label>
                         <p className="sm:col-span-2 text-sm text-gray-700">Estado al entregar: {form.estadoInmueble}</p>
                         <label className={`${labelClass} sm:col-span-2`}>Observaciones<textarea className={inputClass} rows={2} maxLength={4000} value={form.observaciones || ''} onChange={e => change('observaciones', e.target.value)} /></label>
-                        {revision && <label className={`${labelClass} sm:col-span-2`}>Motivo de la nueva versión *<textarea className={inputClass} maxLength={1000} value={form.motivoRevision || ''} onChange={e => change('motivoRevision', e.target.value)} /></label>}
+                        {revision && <label className={`${labelClass} sm:col-span-2`}>Motivo de la nueva versión *<textarea {...validation.ariaProps('motivoRevision')} className={inputClass} maxLength={1000} value={form.motivoRevision || ''} onChange={e => change('motivoRevision', e.target.value)} />{fieldError('motivoRevision')}</label>}
                     </div>
-                    <h3 className="mt-6 font-bold text-gray-900">Importes acordados / informados manualmente</h3>
+                    <OptionalTerms title="Importes acordados" summary={invalidAmounts ? 'Hay un importe inválido. Abrí esta sección para corregirlo.'
+                        : form.multaImporte || form.depositoADevolver || form.depositoRetenido
+                        ? 'Revisá la multa y el depósito antes de emitir el acta' : 'Sin multa ni devolución informadas'}>
+                    <h3 className="mt-3 font-bold text-gray-900">Importes acordados / informados manualmente</h3>
                     <p className="mt-1 text-xs text-gray-600">Estos importes quedan documentados; no generan caja ni cancelan deudas. Los saldos de liquidaciones figuran aparte.</p>
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <label className={labelClass}>Multa acordada y saldada<NumericInput min="0" disabled={busy} className={inputClass} value={form.multaImporte} onValidityChange={valid => checkAmount('multaImporte', valid)} onChange={amount => change('multaImporte', amount)} /></label>
-                        <label className={labelClass}>A cargo de<select className={inputClass} value={form.multaResponsable || ''} onChange={e => change('multaResponsable', e.target.value ? e.target.value as 'INQUILINO' | 'PROPIETARIO' : null)}><option value="">No corresponde</option><option value="INQUILINO">Inquilino</option><option value="PROPIETARIO">Propietario</option></select></label>
+                        <label className={labelClass}>A cargo de<select {...validation.ariaProps('multaResponsable')} className={inputClass} value={form.multaResponsable || ''} onChange={e => change('multaResponsable', e.target.value ? e.target.value as 'INQUILINO' | 'PROPIETARIO' : null)}><option value="">No corresponde</option><option value="INQUILINO">Inquilino</option><option value="PROPIETARIO">Propietario</option></select>{fieldError('multaResponsable')}</label>
                         <label className={labelClass}>Depósito efectivamente devuelto<NumericInput min="0" disabled={busy} className={inputClass} value={form.depositoADevolver} onValidityChange={valid => checkAmount('depositoADevolver', valid)} onChange={amount => change('depositoADevolver', amount)} /></label>
                         <label className={labelClass}>Depósito retenido<NumericInput min="0" disabled={busy} className={inputClass} value={form.depositoRetenido} onValidityChange={valid => checkAmount('depositoRetenido', valid)} onChange={amount => change('depositoRetenido', amount)} /></label>
-                        {form.depositoRetenido > 0 && <label className={`${labelClass} sm:col-span-2`}>Motivo de retención *<textarea className={inputClass} value={form.motivoRetencion || ''} onChange={e => change('motivoRetencion', e.target.value)} /></label>}
+                        {form.depositoRetenido > 0 && <label className={`${labelClass} sm:col-span-2`}>Motivo de retención *<textarea {...validation.ariaProps('motivoRetencion')} maxLength={1000} className={inputClass} value={form.motivoRetencion || ''} onChange={e => change('motivoRetencion', e.target.value)} />{fieldError('motivoRetencion')}</label>}
                     </div>
+                    </OptionalTerms>
                     <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Si falta cobrar alquiler, servicios, expensas o una multa, registralo en la liquidación final o mediante un ajuste. Si el propietario aplica el depósito a un saldo, registrá manualmente el ajuste correspondiente y explicá el acuerdo en observaciones; no se crea un cobro en caja. No emitas este cierre mientras haya importes pendientes.</div>
                     <div className="mt-4 space-y-2 text-sm">
-                        <label className="flex gap-2"><input type="checkbox" checked={form.serviciosSaldadosConfirmados} onChange={e => change('serviciosSaldadosConfirmados', e.target.checked)} /> Confirmo que llegaron y se resolvieron todas las facturas de servicios y expensas.</label>
-                        <label className="flex gap-2"><input type="checkbox" checked={form.depositoResueltoConfirmado} onChange={e => change('depositoResueltoConfirmado', e.target.checked)} /> Confirmo que se resolvió la devolución o retención del depósito y cualquier multa.</label>
-                        <label className="flex gap-2 font-bold"><input type="checkbox" checked={form.sinReclamosConfirmado} onChange={e => change('sinReclamosConfirmado', e.target.checked)} /> Las partes confirmaron que nada tienen que reclamarse a futuro por este contrato.</label>
+                        <label className="flex items-center gap-2"><input {...validation.ariaProps('serviciosSaldadosConfirmados')} type="checkbox" checked={form.serviciosSaldadosConfirmados} onChange={e => change('serviciosSaldadosConfirmados', e.target.checked)} /> Confirmo que llegaron y se resolvieron todas las facturas de servicios y expensas.</label>
+                        {fieldError('serviciosSaldadosConfirmados')}
+                        <label className="flex items-center gap-2"><input {...validation.ariaProps('depositoResueltoConfirmado')} type="checkbox" checked={form.depositoResueltoConfirmado} onChange={e => change('depositoResueltoConfirmado', e.target.checked)} /> Confirmo que se resolvió la devolución o retención del depósito y cualquier multa.</label>
+                        {fieldError('depositoResueltoConfirmado')}
+                        <label className="flex items-center gap-2 font-bold"><input {...validation.ariaProps('sinReclamosConfirmado')} type="checkbox" checked={form.sinReclamosConfirmado} onChange={e => change('sinReclamosConfirmado', e.target.checked)} /> Las partes confirmaron que nada tienen que reclamarse a futuro por este contrato.</label>
+                        {fieldError('sinReclamosConfirmado')}
                     </div>
                     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
                     <div className="mt-5 flex flex-wrap gap-3"><button type="button" disabled={busy || invalidAmounts} onClick={showPreview} className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Procesando…' : 'Revisar vista previa'}</button>{revision && <button type="button" onClick={() => { setRevision(false); setPreview(null); }} className="rounded-xl border border-gray-300 px-5 py-2.5 text-sm">Cancelar revisión</button>}</div>
@@ -237,7 +262,7 @@ export default function RescisionContrato() {
                         <p>{preview.wording.introduction}</p><p>{preview.wording.reason}</p><p>{preview.wording.delivery}</p><p>{preview.wording.financial}</p><p className="font-bold">{preview.wording.closing}</p>
                     </div>
                     <p className="mt-2 text-sm">{preview.contrato.direccion} · Propietario: {preview.contrato.propietarios.map(p => p.nombre).join(', ')} · Inquilino: {preview.contrato.inquilinos.map(p => p.nombre).join(', ')}</p>
-                    <p className="mt-2 text-sm">Rescisión: {preview.declaracion.fechaRescision} · Llaves: {preview.declaracion.llavesEntregadas ? `entregadas el ${preview.declaracion.fechaEntregaLlaves} (${preview.declaracion.cantidadLlaves})` : 'PENDIENTES'}</p>
+                    <p className="mt-2 text-sm">Rescisión: {formatDate(preview.declaracion.fechaRescision)} · Llaves: {preview.declaracion.llavesEntregadas ? `entregadas el ${formatDate(preview.declaracion.fechaEntregaLlaves)} (${preview.declaracion.cantidadLlaves})` : 'PENDIENTES'}</p>
                     <p className="mt-2 text-sm">Motivo: {preview.declaracion.motivo} · Estado del inmueble: {preview.declaracion.estadoInmueble}</p>
                     {preview.declaracion.motivoRevision && <p className="mt-2 text-sm">Motivo de nueva versión: {preview.declaracion.motivoRevision}</p>}
                     <p className="mt-2 text-sm">Multa: {formatCurrency(Number(preview.declaracion.multaImporte), contrato.moneda)} · Depósito a devolver: {formatCurrency(Number(preview.declaracion.depositoADevolver), contrato.moneda)} · Retenido: {formatCurrency(Number(preview.declaracion.depositoRetenido), contrato.moneda)}</p>
@@ -288,7 +313,7 @@ export default function RescisionContrato() {
                 </div></section>
                 <section className={section}><h2 className="font-bold text-gray-900">Actas de entrega de llaves</h2><div className="mt-3 space-y-3 text-sm">
                     {context.actasLlaves.length === 0 && <p className="text-gray-600">Todavía no se entregaron las llaves.</p>}
-                    {context.actasLlaves.map(act => { const signed = context.copiasLlavesFirmadas.find(item => item.versionDocumento === act.version); return <div key={act.id} className="rounded-xl border border-gray-200 p-3"><p className="font-bold">Versión {act.version} · entrega {act.datos.entrega.fechaEntregaLlaves}</p>{canViewFiles && <button type="button" className="mt-2 font-bold text-orange-700 underline" onClick={() => openAuthenticatedPdf(`/contratos/${contractId}/actas-llaves/${act.version}/pdf`).catch(err => setError(err.message))}>Ver / descargar PDF</button>}{signed && canViewFiles ? <button type="button" className="ml-3 font-bold text-blue-700 underline" onClick={() => openAuthenticatedFile(signed.rutaArchivo).catch(err => setError(err.message))}>Copia firmada</button> : !signed && canEdit && canViewFiles ? <label className="mt-2 block cursor-pointer text-blue-700 underline">Adjuntar copia firmada<input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e => uploadSignedKeys(act.version, e.target.files?.[0])} /></label> : null}</div>; })}
+                    {context.actasLlaves.map(act => { const signed = context.copiasLlavesFirmadas.find(item => item.versionDocumento === act.version); return <div key={act.id} className="rounded-xl border border-gray-200 p-3"><p className="font-bold">Versión {act.version} · entrega {formatDate(act.datos.entrega.fechaEntregaLlaves)}</p>{canViewFiles && <button type="button" className="mt-2 font-bold text-orange-700 underline" onClick={() => openAuthenticatedPdf(`/contratos/${contractId}/actas-llaves/${act.version}/pdf`).catch(err => setError(err.message))}>Ver / descargar PDF</button>}{signed && canViewFiles ? <button type="button" className="ml-3 font-bold text-blue-700 underline" onClick={() => openAuthenticatedFile(signed.rutaArchivo).catch(err => setError(err.message))}>Copia firmada</button> : !signed && canEdit && canViewFiles ? <label className="mt-2 block cursor-pointer text-blue-700 underline">Adjuntar copia firmada<input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e => uploadSignedKeys(act.version, e.target.files?.[0])} /></label> : null}</div>; })}
                 </div></section>
                 <section className={section}><h2 className="font-bold text-gray-900">Actas de cierre sin reclamos</h2><div className="mt-3 space-y-3 text-sm">
                     {context.actas.length === 0 && <p className="text-gray-600">Todavía no hay actas.</p>}

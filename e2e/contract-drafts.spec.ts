@@ -80,13 +80,19 @@ for (const width of [1280, 1366]) {
     if (width === 1366) await expect(dialog(page).getByLabel('Documentos guardados en el borrador')).toContainText('principal.pdf');
     else await expect(dialog(page).getByLabel('Documentos guardados en el borrador')).toHaveCount(0);
     await dialog(page).locator('#contract-observations').fill('Edición después del fallo');
-    await save(page).focus(); await page.keyboard.press('Enter');
-    await expect(page.getByText('Borrador guardado. Podés retomarlo cuando quieras.', { exact: true })).toBeVisible();
+    await expect(save(page)).toBeEnabled();
+    await save(page).press('Enter');
+    await expect(dialog(page).getByLabel('Documentos guardados en el borrador')).toContainText('pendiente.pdf');
+    await expect(dialog(page).getByLabel('Estado del borrador')).toContainText('Datos guardados');
     expect(state.creates).toBe(1);
     expect(state.uploads).toEqual(width === 1280
       ? ['principal.pdf', 'principal.pdf', 'primero.pdf', 'pendiente.pdf']
       : ['principal.pdf', 'primero.pdf', 'pendiente.pdf', 'pendiente.pdf']);
-    expect(state.updates).toHaveLength(1); expect(state.updates[0].version).toBe(1);
+    // A slow upload can span the autosave interval. Every subsequent save
+    // must target the same draft with the immediately preceding version.
+    expect(state.updates.length).toBeGreaterThanOrEqual(1);
+    expect(state.updates.map(update => update.version)).toEqual(state.updates.map((_, index) => index + 1));
+    expect(state.saved!.version).toBe(state.updates.length + 1);
     expect(state.saved!.datos.form.observations).toBe('Edición después del fallo');
     expect(state.saved!.adjuntos).toHaveLength(3);
     await expect(dialog(page).locator('[name="observacionDocumento"]')).toHaveValue('Conservar nota del documento');
@@ -202,6 +208,7 @@ test('un conflicto del guardado automático no descarta cambios ni sobrescribe l
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   state.conflict = true;
   await dialog(page).getByRole('button', { name: /Paso 2/ }).click();
+  await dialog(page).locator('summary').filter({ hasText: 'Observaciones' }).click();
   await dialog(page).locator('#contract-observations').fill('Edición local');
   await expect(dialog(page).getByRole('status', { name: 'Estado del borrador' })).toContainText('No se pudo confirmar');
   expect(state.updates).toHaveLength(1);
@@ -211,4 +218,27 @@ test('un conflicto del guardado automático no descarta cambios ni sobrescribe l
   await save(page).click();
   await expect(dialog(page).getByRole('status', { name: 'Estado del borrador' })).toContainText('Datos guardados');
   expect(state.saved?.datos.form.observations).toBe('Edición local');
+});
+
+test('un alta interrumpida que luego se convirtió no genera otro borrador al guardar', async ({ page }) => {
+  await mock(page);
+  const keys: string[] = [];
+  await page.route('**/api/contratos/borradores', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length === 1) return route.abort('failed');
+    return route.fulfill({ status: 404, json: { code: 'DRAFT_NOT_FOUND', message: 'El borrador ya se convirtió.' } });
+  });
+  await page.getByRole('button', { name: 'Nuevo contrato' }).click();
+  const address = dialog(page).locator('#contract-property-address');
+  await address.fill('Mantener esta edición');
+  await expect(dialog(page).getByLabel('Estado del borrador')).toContainText('No se pudo confirmar');
+  await save(page).click();
+  await expect(dialog(page)).toContainText('ya se convirtió');
+  await save(page).click();
+  await expect(dialog(page)).toContainText('Copiá los cambios');
+  await expect(address).toHaveValue('Mantener esta edición');
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
 });

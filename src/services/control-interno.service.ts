@@ -85,10 +85,18 @@ function createInternalControlService(slug: 'control-interno' | 'teodoro' | 'dan
             const pending = pendingFinancialRequest(basePath);
             return pending ? { key: pending.key, ...JSON.parse(pending.body) as InternalSubmission } : null;
         },
-        verify: async (key: string) => {
-            const result = await api.get<{ registrada: boolean }>(`${basePath}/operacion`, { headers: { 'Idempotency-Key': key }, cache: 'no-store' });
-            if (result.registrada) confirmFinancialRequest(basePath, key);
-            return result.registrada;
+        verify: async (key: string, cancel = false) => {
+            const options = { headers: { 'Idempotency-Key': key } };
+            type Status = { registrada: boolean; cancelada?: boolean };
+            const result = await (cancel
+                ? api.post<Status>(`${basePath}/operacion/cancelar`, {}, options)
+                : api.get<Status>(`${basePath}/operacion`, { ...options, cache: 'no-store' }));
+            if (result.registrada === true || result.cancelada === true) {
+                confirmFinancialRequest(basePath, key);
+                return result.registrada ? 'saved' : 'cancelled';
+            }
+            if (cancel || result.registrada !== false) throw new Error('Estado de envío desconocido');
+            return 'pending';
         },
         create: (data: InternalMovementInput, files: File[]) => {
             const form = new FormData();

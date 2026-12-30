@@ -186,8 +186,11 @@ export const cajachicaService = {
     getSummary: async (mes: number, anio: number) =>
         api.get<CajaChicaSummary>('/cajachica/resumen', { params: { mes: String(mes), anio: String(anio) } }),
 
+    cancelPending: (tipo: 'movimiento' | 'transferencia', key: string) =>
+        api.post<{ registrada: boolean; cancelada: boolean }>('/cajachica/operacion/cancelar', {}, { params: { tipo }, headers: { 'Idempotency-Key': key } }),
+
     verify: (tipo: 'movimiento' | 'transferencia', key: string) =>
-        api.get<{ registrada: boolean }>('/cajachica/operacion', { params: { tipo }, headers: { 'Idempotency-Key': key }, cache: 'no-store' }),
+        api.get<{ registrada: boolean; cancelada?: boolean }>('/cajachica/operacion', { params: { tipo }, headers: { 'Idempotency-Key': key }, cache: 'no-store' }),
 
     create: async (data: {
         tipo: 'INGRESO' | 'EGRESO';
@@ -239,6 +242,6 @@ export const cajachicaService = {
         observaciones?: string;
     }, key: string) => api.post('/cajachica/transferencias', data, { headers: { 'Idempotency-Key': key } }),
     getCierres: () => api.get<CierreCaja[]>('/cajachica/cierres'),
-    cerrarPeriodo: (data: { periodo: string; cuenta: CuentaCaja; cuentaBancariaId?: number; moneda: Moneda; saldoDeclarado: number; motivoDiferencia?: string }) => api.post('/cajachica/cierres', data),
-    reabrirPeriodo: (id: number, motivo: string) => api.post<CierreCaja>(`/cajachica/cierres/${id}/reabrir`, { motivo })
+    cerrarPeriodo: (data: { version: number; periodo: string; cuenta: CuentaCaja; cuentaBancariaId?: number; moneda: Moneda; saldoDeclarado: number; motivoDiferencia?: string }) => api.post('/cajachica/cierres', data),
+    reabrirPeriodo: (id: number, motivo: string, version: number) => api.post<CierreCaja>(`/cajachica/cierres/${id}/reabrir`, { motivo, version })
 };

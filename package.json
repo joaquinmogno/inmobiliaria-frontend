@@ -9,7 +9,11 @@
     "lint": "eslint .",
     "test": "npm run lint && npm run build",
     "e2e": "playwright test",
-    "e2e:integration": "../scripts/test-production-stack.sh",
+    "e2e:serve": "vite build --outDir node_modules/.cache/propcontrol-e2e && vite build --config vite.e2e.config.ts && vite preview --config vite.e2e.config.ts --host 127.0.0.1 --port 4175 --strictPort",
+    "test:release": "npm test && npm run e2e -- operational-contracts.spec adjustment-preview.spec contract-drafts.spec cash-summary.mobile.spec recovery-and-mobile.mobile.spec",
+    "test:ci": "npm test && npm run e2e",
+    "e2e:integration": "playwright test --config=playwright.integration.config.ts",
+    "e2e:recovery": "npm run e2e:integration -- cash-contract-recovery.mobile submission-recovery.mobile financial-retry financial-integrity.mobile contract-drafts",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -6,7 +6,8 @@ import { useDraftProgress } from '../features/contracts/useDraftProgress';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import { useAuth } from '../context/AuthContext';
 import { hasPermission } from '../utils/permissions';
-import { useFieldValidation } from './FieldError';
+import { useContractViewport } from '../features/contracts/useContractViewport';
+import { useFieldValidation, validationMessage } from './FieldError';
 import { Fragment, useState, useEffect } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
@@ -23,7 +24,7 @@ import {
     createEmptyContractForm,
     createRenewalContractForm,
     emptyContractParty,
-    getContractFormIssue,
+    getContractFormIssues,
     getContractPhoneIssue,
     getContractPhoneUpdates,
     type ContractParty
@@ -69,7 +70,8 @@ export default function NewContractModal({
     useEffect(() => { validation.reset(); setFormError(''); }, [isOpen, editingContract?.id]);
 
     const mobile = useMobileLayout();
-    const stepped = mobile && !editingContract && !renewingContract;
+    const stepped = mobile;
+    useContractViewport(isOpen && mobile, formRef);
     const [step, setStep] = useState(0);
     const [initializedForm, setInitializedForm] = useState(false);
     const saveDraft = !editingContract && !renewingContract && onSaveDraft;
@@ -93,6 +95,8 @@ export default function NewContractModal({
         if (formRef.current) formRef.current.scrollTop = 0;
     };
     const showField = (field: HTMLElement | null) => {
+        const details = field?.closest('details');
+        if (details) details.open = true;
         const target = field?.closest<HTMLElement>('[data-step]');
         if (stepped && target) moveTo(Number(target.dataset.step));
     };
@@ -168,22 +172,32 @@ export default function NewContractModal({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (progress.busy) return;
-        if (stepped && step < 3) { moveTo(step + 1); return; }
-        if (stepped) {
-            const invalid = formRef.current?.querySelector<HTMLInputElement>('input:invalid, textarea:invalid, select:invalid');
-            if (invalid) {
-                showField(invalid);
-                requestAnimationFrame(() => { invalid.focus(); invalid.reportValidity(); });
-                return;
-            }
+        if (stepped && !editingContract && step < 3) { moveTo(step + 1); return; }
+        setFormError('');
+        const errors: Record<string, string> = {};
+        const form = formRef.current;
+        const invalid = form?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:invalid, textarea:invalid');
+        for (const field of invalid ?? []) {
+            if (field.id) errors[field.id] = validationMessage(field);
         }
-        setFormError("");
-
-        const validationError = getContractFormIssue(formData, owners, tenants)
-            || (editingContract ? getContractPhoneIssue(editingContract, owners, tenants) : null);
-        if (validationError) {
-            showField(document.getElementById(validationError.field));
-            validation.showErrors({ [validationError.field]: validationError.message });
+        const issues = getContractFormIssues(formData, owners, tenants);
+        const phone = editingContract && getContractPhoneIssue(editingContract, owners, tenants);
+        if (phone) issues.push(phone);
+        for (const issue of issues) {
+            if (issue.field.endsWith('-group') && Object.keys(errors).some(id => issue.field.includes(id.split('-')[0]) && id.endsWith('-name'))) continue;
+            errors[issue.field] ??= issue.message;
+        }
+        // Follow document order even for accordions, controls outside the active step and custom selects.
+        const ordered: Record<string, string> = {};
+        for (const field of form?.querySelectorAll<HTMLElement>('[id]') ?? []) {
+            if (!Object.prototype.hasOwnProperty.call(errors, field.id)) continue;
+            ordered[field.id] = errors[field.id];
+        }
+        if (Object.keys(errors).length) {
+            const fields = { ...ordered, ...errors };
+            const first = document.getElementById(Object.keys(fields)[0]);
+            showField(first);
+            validation.showErrors(fields);
             return;
         }
 
@@ -265,7 +279,7 @@ export default function NewContractModal({
                             leaveFrom="opacity-100 scale-100"
                             leaveTo="opacity-0 scale-[0.98]"
                         >
-                            <Dialog.Panel className="flex max-h-[100dvh] w-full max-w-4xl transform flex-col overflow-hidden rounded-t-2xl bg-white text-left align-middle shadow-xl transition-all sm:max-h-[90dvh] sm:rounded-2xl">
+                            <Dialog.Panel data-contract-panel className="flex max-h-[100dvh] w-full max-w-4xl transform flex-col overflow-hidden rounded-t-2xl bg-white text-left align-middle shadow-xl transition-all sm:max-h-[90dvh] sm:rounded-2xl">
                                 <div className="shrink-0 flex justify-between items-center border-b border-gray-100 px-4 py-1 sm:p-5">
                                     <Dialog.Title
                                         as="h3"
@@ -290,9 +304,9 @@ export default function NewContractModal({
                                         {title}
                                     </button>)}
                                 </nav>}
-                                <form id="contract-form" noValidate={stepped} ref={formRef} onSubmit={handleSubmit} className="modal-scroll flex-1 p-4 sm:p-5 space-y-4">
+                                <form id="contract-form" noValidate ref={formRef} onSubmit={handleSubmit} className="modal-scroll flex-1 p-4 sm:p-5 space-y-4">
                                     <FormError message={formError} />
-                                    {renewingContract && (
+                                    {renewingContract && (!stepped || step === 0) && (
                                         <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
                                             <p className="font-semibold">Renovación guiada del contrato #{renewingContract.id}</p>
                                             <p className="mt-1 text-indigo-800">Se copiaron el inmueble, las partes y las condiciones comerciales. Revisá las fechas e importes antes de guardar; no se trasladan liquidaciones, pagos, cuotas ni documentos.</p>
@@ -322,7 +336,7 @@ export default function NewContractModal({
                                                     : 'Guardado automático de datos activado'}
                                         {pendingFiles > 0 && <p className="font-medium text-amber-900">Archivos pendientes ({pendingFiles}). Usá «Guardar borrador» para incluirlos.</p>}
                                     </div>}
-                                    <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-gray-100 bg-white p-2 sm:p-4 sm:flex sm:justify-end sm:px-6">
+                                    <div className="contract-actions grid shrink-0 grid-cols-2 gap-2 border-t border-gray-100 bg-white p-2 sm:p-4 sm:flex sm:justify-end sm:px-6">
                                         <button
                                             type="button"
                                             onClick={progress.close}
@@ -336,12 +350,12 @@ export default function NewContractModal({
                                                 type="button"
                                                 onClick={handleSaveDraft}
                                                 disabled={progress.busy}
-                                                className="min-h-[var(--ui-control-height)] flex-1 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 sm:flex-none"
+                                                className="min-h-[var(--ui-control-height)] flex-1 rounded-lg border border-indigo-200 bg-indigo-50 px-1 sm:px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 sm:flex-none"
                                             >
                                                 {isSubmitting ? 'Guardando...' : 'Guardar borrador'}
                                             </button>
                                         )}
-                                        {stepped && step < 3 ? <button key="next" type="button" className="ui-button ui-button-primary col-span-2"
+                                        {stepped && !editingContract && step < 3 ? <button key="next" type="button" className="ui-button ui-button-primary col-span-2"
                                             onClick={() => moveTo(step + 1)}>Siguiente · {steps[step + 1]}</button> : <button key="submit"
                                             type="submit"
                                             form="contract-form"

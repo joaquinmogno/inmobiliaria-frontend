@@ -25,6 +25,7 @@ async function keyboardClick(button: Locator) {
 
 for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1280, 720]]) {
   test(`producto: filtros sin altura artificial y navegación adaptable · ${width}x${height}`, async ({ page }, info) => {
+    test.slow(); // This scenario navigates through multiple full pages.
     await page.setViewportSize({ width, height });
     const { errors } = await setupProductUI(page);
     for (const route of ['/contratos', '/pagos', '/cajachica', '/control-interno', '/liquidaciones?view=HISTORIAL']) {
@@ -47,6 +48,7 @@ for (const [width, height] of [[1366, 768], [1440, 900]]) {
   for (const expanded of [true, false]) {
     const scenario = `${width}x${height} menú ${expanded ? 'expandido' : 'contraído'}`;
     test(`producto: listados extensos, monedas, filtros y teclado · ${scenario}`, async ({ page }, info) => {
+      test.slow(); // This scenario navigates through multiple full pages.
       await page.setViewportSize({ width, height });
       const { errors } = await setupProductUI(page);
       await page.addInitScript(value => localStorage.setItem('sidebar-expanded', String(value)), expanded);
@@ -90,6 +92,7 @@ for (const [width, height] of [[1366, 768], [1440, 900]]) {
     });
 
     test(`producto: formularios largos y recibos · ${scenario}`, async ({ page }, info) => {
+      test.slow(); // This scenario navigates through multiple full pages.
       await page.setViewportSize({ width, height });
       const { errors, requests } = await setupProductUI(page, { pendingPayment: true });
       await page.addInitScript(value => localStorage.setItem('sidebar-expanded', String(value)), expanded);
@@ -125,6 +128,7 @@ for (const [width, height] of [[1366, 768], [1440, 900]]) {
   }
 
   test(`producto: vacío, búsqueda sin coincidencias y error recuperable · ${width}x${height}`, async ({ page }, info) => {
+    test.slow(); // This scenario navigates through multiple full pages.
     await page.setViewportSize({ width, height });
     await setupProductUI(page, { empty: true });
     for (const route of ['/contratos', '/liquidaciones', '/liquidaciones?view=HISTORIAL', '/pagos', '/cajachica', '/control-interno', '/teodoro', '/daniel']) {

@@ -223,10 +223,10 @@ export const contractsService = {
 
     getDraft: async (id: number) => api.get<ContractDraft>(`/contratos/borradores/${id}`),
 
-    createDraft: async (datos: ContractDraftData) => api.post<ContractDraft>('/contratos/borradores', { datos }),
+    createDraft: async (datos: ContractDraftData, key: string) => api.post<ContractDraft>('/contratos/borradores', { datos }, { headers: { 'Idempotency-Key': key } }),
 
-    updateDraft: async (id: number, datos: ContractDraftData, version: number) =>
-        api.put<ContractDraft>(`/contratos/borradores/${id}`, { datos, version }),
+    updateDraft: async (id: number, datos: ContractDraftData, version: number, key: string) =>
+        api.put<ContractDraft>(`/contratos/borradores/${id}`, { datos, version }, { headers: { 'Idempotency-Key': key } }),
 
     addDraftAttachment: async (draftId: number, file: File, tipo: TipoDocumentoContrato) => {
         const formData = new FormData();
