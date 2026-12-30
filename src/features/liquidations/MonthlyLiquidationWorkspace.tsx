@@ -1,3 +1,4 @@
+import ServerPagination from '../../components/ServerPagination';
 import ContextHelp from '../../components/ContextHelp';
 import MetricCard from '../../components/MetricCard';
 import CurrencyAmounts from '../../components/CurrencyAmounts';
@@ -68,21 +69,26 @@ export default function MonthlyLiquidationWorkspace() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('periodo') ?? '';
   const period = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : currentMonthInput();
-  const workspace = useMonthlyLiquidationWorkspace(period);
   const search = params.get('q') ?? '';
   const state = params.get('estado') ?? '';
   const filter = Object.hasOwn(labels, state) ? state as OperationalState : 'TODAS';
+  const page = Number(params.get('page'));
+  const workspace = useMonthlyLiquidationWorkspace(period, search, filter, Number.isInteger(page) && page > 0 ? page : 1);
+  const meta = workspace.preparation?.meta;
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set('periodo', period);
+    if (key !== 'page') next.delete('page');
     if (value) next.set(key, value);
     else next.delete(key);
-    setParams(next, { replace: true });
+    // The inputs are controlled by the URL. Commit the current filter before
+    // the next input event can read the previous month or address in WebKit.
+    setParams(next, { replace: true, flushSync: true });
   };
   const setFilter = (value: OperationalState) => update('estado', value === 'TODAS' ? '' : value);
   useLayoutEffect(() => {
     const returnPosition = positions.get(location.key);
-    if (!workspace.preparation || !returnPosition) return;
+    if (workspace.loading || !workspace.preparation || !returnPosition) return;
     const main = document.getElementById('main-content');
     if (main) {
       const { top, contractId } = returnPosition;
@@ -90,8 +96,9 @@ export default function MonthlyLiquidationWorkspace() {
       main.querySelector<HTMLElement>('[data-contract-id="' + contractId + '"]')?.focus({ preventScroll: true });
     }
     positions.delete(location.key);
-  }, [location.key, workspace.preparation]);
-  const rows = useMemo(() => (workspace.preparation?.data || [])
+  }, [location.key, workspace.loading, workspace.preparation]);
+  // Servers predating pagination return the full month without meta.
+  const rows = useMemo(() => workspace.preparation?.meta ? workspace.preparation.data : (workspace.preparation?.data || [])
     .filter(row => matchesFilter(row, filter))
     .filter(row => `${row.propiedad.direccion} ${row.propiedad.piso || ''} ${row.propiedad.departamento || ''}`.toLocaleLowerCase('es-AR').includes(search.trim().toLocaleLowerCase('es-AR')))
     .sort((a, b) => a.propiedad.direccion.localeCompare(b.propiedad.direccion, 'es-AR') || a.contratoId - b.contratoId),
@@ -117,17 +124,17 @@ export default function MonthlyLiquidationWorkspace() {
       <input aria-label="Mes de trabajo" type="month" value={workspace.period} onChange={event => update('periodo', event.target.value)} className="ui-field sm:w-48" />
     </div>
 
-    {workspace.loading ? <LoadingState label="Cargando el mes…" /> : !workspace.preparation ? <div role="alert" className="ui-panel p-5 text-sm text-red-800">No se pudo cargar el período.<button type="button" className="ui-button ui-button-secondary ml-3" onClick={() => void workspace.load()}>Reintentar</button></div> : <>
       <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:flex-row">
         <input aria-label="Buscar por dirección" value={search} onChange={event => update('q', event.target.value)} placeholder="Buscar dirección…" className="ui-field flex-1" />
         <AppSelect ariaLabel="Filtrar por estado" value={filter} onChange={value => setFilter(value as OperationalState)} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} className="w-full sm:w-64" />
       </div>
 
+    {workspace.loading && !workspace.preparation ? <LoadingState label="Cargando el mes…" /> : !workspace.preparation ? <div role="alert" className="ui-panel p-5 text-sm text-red-800">No se pudo cargar el período.<button type="button" className="ui-button ui-button-secondary ml-3" onClick={() => void workspace.load()}>Reintentar</button></div> : <>
       <div className="grid grid-cols-2 gap-2 max-sm:[&_.ui-metric]:p-2 max-sm:[&_.ui-metric]:min-h-11 max-sm:[&_.ui-metric-value]:text-base md:grid-cols-3 xl:grid-cols-6">
         {cards.map(card => <MetricCard key={card.label} label={card.label} value={card.value} onClick={() => setFilter(card.filter)} selected={filter === card.filter} />)}
       </div>
 
-      <div className="ui-panel overflow-hidden">
+      {workspace.loading ? <LoadingState label="Actualizando resultados…" /> : <div id="month-results" className="ui-panel overflow-hidden">
         <div className="divide-y divide-gray-100">
           {rows.map(row => {
             const status = stateOf(row);
@@ -155,7 +162,12 @@ export default function MonthlyLiquidationWorkspace() {
           })}
           {!rows.length && <EmptyState filtered={Boolean(search.trim()) || filter !== 'TODAS'} title="Sin contratos para liquidar este mes" onClear={() => { setParams({ periodo: period }, { replace: true }); }} action={hasPermission(user, 'contratos.ver') && hasPermission(user, 'contratos.crear') ? { label: 'Crear contrato', onClick: () => navigate('/contratos', { state: { openNewContractModal: true } }) } : undefined} />}
         </div>
-      </div>
+        {meta && <ServerPagination page={meta.page} totalPages={meta.totalPages} total={meta.total}
+          pageSize={meta.limit} currentCount={rows.length} onPageChange={next => {
+            document.getElementById('monthly-workspace-title')?.scrollIntoView({ block: 'start' });
+            update('page', String(next));
+          }} />}
+      </div>}
     </>}
   </section>;
 }

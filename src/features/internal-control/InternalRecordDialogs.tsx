@@ -32,7 +32,7 @@ export function InternalReceiptsModal({ service = controlInternoService, record:
             <p className="mt-1 text-xs text-gray-600">{formatDateTime(file.fechaCreacion)} · {file.creadoPor?.nombreCompleto || 'Usuario'} · {Math.max(1, Math.round(file.tamano / 1024))} KB</p>
             <div className="mt-2 flex gap-2"><button type="button" onClick={() => open(index, false)} className="min-h-[var(--ui-control-height)] rounded-lg border border-indigo-300 px-3 text-sm font-bold text-indigo-800">Ver</button><button type="button" onClick={() => open(index, true)} className="min-h-[var(--ui-control-height)] rounded-lg border border-gray-300 px-3 text-sm font-bold text-gray-700">Descargar</button></div>
         </li>)}</ul>
-        {canEdit && !record.anuladoEn && <LocalizedFilePicker id="additional-internal-receipts" label="Agregar comprobantes" accept=".pdf,.jpg,.jpeg,.png,.webp" formatsLabel="PDF, JPG, PNG o WEBP" multiple selectedFiles={files} onFilesSelected={setFiles} validateFile={internalFileValidation} onValidationError={setError} disabled={busy} />}
+        {canEdit && !record.anuladoEn && <LocalizedFilePicker id="additional-internal-receipts" label="Agregar comprobantes" accept=".pdf,.jpg,.jpeg,.png,.webp" formatsLabel="PDF, JPG, PNG o WEBP" multiple maxFiles={10} selectedFiles={files} onFilesSelected={setFiles} validateFile={internalFileValidation} onValidationError={setError} disabled={busy} />}
         {record.anuladoEn && <p className="mt-3 text-sm text-gray-600">El movimiento está anulado. Sus comprobantes se conservan para consulta.</p>}
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     </InternalDialog>;

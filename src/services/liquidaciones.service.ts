@@ -281,6 +281,7 @@ export interface LiquidationPreparationRow {
     propietario: { id: number; nombreCompleto: string } | null;
 }
 export interface MonthlyLiquidationPreparation {
+    meta?: PaginationMeta;
     periodo: string;
     resumen: {
         total: number;
@@ -363,7 +364,8 @@ export const liquidacionesService = {
         params: { search, page: String(page), limit: '25', ...(id ? { id: String(id) } : {}) }
     }),
 
-    getPreparation: async (periodo: string) => api.get<MonthlyLiquidationPreparation>('/liquidaciones/preparacion', { params: { periodo } }),
+    getPreparation: async (periodo: string, filters?: { q: string; estado: string; page: number; limit: number }) =>
+        api.get<MonthlyLiquidationPreparation>('/liquidaciones/preparacion', { params: { periodo, ...filters } }),
     getContractTimeline: async (contratoId: number, periodo?: string) => api.get<ContractLiquidationTimeline>(`/liquidaciones/contrato/${contratoId}/periodos`, { params: periodo ? { periodo } : {} }),
 
     generatePeriod: async (periodo: string, contratoIds?: number[], selecciones?: Array<{

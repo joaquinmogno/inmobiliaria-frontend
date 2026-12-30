@@ -166,8 +166,15 @@ test('el mes elegido tiene prioridad y se recuperan búsqueda, estado y posició
   await page.getByLabel('Mes de trabajo').fill('2026-09');
   const search = page.getByLabel('Buscar por dirección');
   await search.fill('Dirección 3');
+  const filtered = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/liquidaciones/preparacion' && url.searchParams.get('estado') === 'BORRADOR'
+      && url.searchParams.get('periodo') === '2026-09-01' && url.searchParams.get('q') === 'Dirección 3';
+  });
   await page.getByRole('button', { name: /Borradores/ }).click();
+  await filtered;
   const row = page.locator('[data-contract-id="3"]');
+  await expect(row).toBeVisible();
   await row.scrollIntoViewIfNeeded();
   const top = await page.locator('#main-content').evaluate(node => node.scrollTop);
   expect(top).toBeGreaterThan(0);
@@ -185,4 +192,38 @@ test('el mes elegido tiene prioridad y se recuperan búsqueda, estado y posició
     await expect(row).toBeInViewport();
     await expect.poll(() => page.locator('#main-content').evaluate(node => node.scrollTop)).toBeCloseTo(top, 0);
   }
+});
+
+test('paginación mensual conserva indicadores y descarta una respuesta de búsqueda tardía', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await setup(page);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/liquidaciones/preparacion?*', async route => {
+    const url = new URL(route.request().url());
+    const q = url.searchParams.get('q');
+    if (q === 'Vieja') await held;
+    const current = Number(url.searchParams.get('page'));
+    const direccion = q || 'Dirección página ' + current;
+    const data = [{ contratoId: current, propiedad: { direccion }, status: 'LISTA', moneda: 'ARS', montoAlquiler: 123, motivos: [] }];
+    await route.fulfill({ json: { data, resumen: { total: 60, moraHoy: 0, pendientesGenerar: 60, borradores: 0, pendientesCobro: 0, pendientesPagoPropietario: 0 },
+      meta: { total: q ? 1 : 60, limit: 30, totalPages: q ? 1 : 2, page: current } } });
+  });
+  await page.goto('/liquidaciones?periodo=2026-11');
+  await page.getByRole('button', { name: 'Página siguiente' }).click();
+  await expect(page.getByText('Dirección página 2')).toBeVisible();
+  await expect(page).toHaveURL(/page=2/);
+  const search = page.getByLabel('Buscar por dirección');
+  const request = page.waitForRequest('**/api/liquidaciones/preparacion?*q=Vieja*');
+  await search.fill('Vieja');
+  await request;
+  await search.fill('Nueva');
+  await expect(page.getByText('Nueva', { exact: true })).toBeVisible();
+  const done = page.waitForResponse('**/api/liquidaciones/preparacion?*q=Vieja*');
+  release();
+  await done;
+  await expect(page.getByText('Nueva', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Contratos administrados del mes/ })).toContainText('60');
+  await expect(page).not.toHaveURL(/page=2/);
+  await noOverflow(page);
 });

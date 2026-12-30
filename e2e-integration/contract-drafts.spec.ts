@@ -21,6 +21,13 @@ for (const width of [1280, 1366]) {
     await page.goto('/contratos');
     await page.getByRole('button', { name: 'Nuevo contrato' }).click();
     const dialog = page.getByRole('dialog');
+    // Automatic saves can create the draft before the explicit save adds the document.
+    const draftWrites: import('@playwright/test').Response[] = [];
+    page.on('response', response => {
+      const method = response.request().method();
+      if ((method === 'POST' && response.url().endsWith('/api/contratos/borradores')) ||
+          (method === 'PUT' && /\/api\/contratos\/borradores\/\d+$/.test(response.url()))) draftWrites.push(response);
+    });
     await dialog.locator('#contract-property-address').fill(name);
     await dialog.getByRole('button', { name: 'Moneda del contrato', exact: false }).click();
     await page.getByRole('option', { name: /USD.*Dólares estadounidenses/ }).click();
@@ -39,14 +46,15 @@ for (const width of [1280, 1366]) {
     await page.getByRole('option', { name: 'Propietario', exact: true }).click();
     await dialog.locator('#contract-main-file').setInputFiles({ name: 'borrador-real.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF') });
     await dialog.locator('[name="observacionDocumento"]').fill('Nota que debe recuperarse');
-    const savedResponse = page.waitForResponse(response => response.url().endsWith('/api/contratos/borradores') && response.request().method() === 'POST');
-    await dialog.getByRole('button', { name: 'Guardar borrador', exact: true }).focus();
+    const save = dialog.getByRole('button', { name: 'Guardar borrador', exact: true });
+    await expect(save).toBeEnabled();
+    await save.focus();
     await page.keyboard.press('Enter');
-    const response = await savedResponse;
-    expect(response.status()).toBe(201);
-    const saved = await response.json();
-    expect(saved.datos.form).toMatchObject({ montoAlquiler: '1000.25', moneda: 'USD', modalidadCobroInquilino: 'TRANSFERENCIA', modalidadPagoPropietario: 'CHEQUE', cuentaCobroAcordadaId: String(account.id), serviciosGastos: [{ concepto: 'LUZ', responsable: 'PROPIETARIO' }] });
     await expect(page.getByText('Borrador guardado. Podés retomarlo cuando quieras.', { exact: true })).toBeVisible();
+    expect(draftWrites.filter(response => response.request().method() === 'POST')).toHaveLength(1);
+    for (const response of draftWrites) expect(response.status()).toBe(response.request().method() === 'POST' ? 201 : 200);
+    const saved = await draftWrites.at(-1)!.json();
+    expect(saved.datos.form).toMatchObject({ montoAlquiler: '1000.25', moneda: 'USD', modalidadCobroInquilino: 'TRANSFERENCIA', modalidadPagoPropietario: 'CHEQUE', cuentaCobroAcordadaId: String(account.id), serviciosGastos: [{ concepto: 'LUZ', responsable: 'PROPIETARIO' }] });
     await page.reload();
     await page.getByRole('button', { name: /^Borradores/ }).click();
     const row = page.getByLabel('Borradores de contratos').getByRole('listitem').filter({ hasText: name });

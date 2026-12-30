@@ -13,7 +13,7 @@ export default function Liquidaciones() {
     if (view === nextView) return;
     // Los estados de trabajo y los del historial son filtros distintos.
     const next = new URLSearchParams(searchParams);
-    ['q', 'periodo', 'estado'].forEach(key => next.delete(key));
+    ['q', 'periodo', 'estado', 'page'].forEach(key => next.delete(key));
     if (nextView === 'HISTORIAL') next.set('view', nextView);
     else ['view', 'propiedadId', 'inquilinoId', 'propietarioId', 'moneda', 'vencidas', 'soloDeuda', 'pendientePropietario', 'adelantos', 'conCuotas'].forEach(key => next.delete(key));
     setSearchParams(next);

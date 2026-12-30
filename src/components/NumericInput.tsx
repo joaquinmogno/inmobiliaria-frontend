@@ -4,6 +4,7 @@ import { formatNumberInput, normalizeNumberInput, formatNumber, parseNumber } fr
 interface NumericInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   value: number | string;
   onChange: (value: number) => void;
+  onValidityChange?: (valid: boolean) => void;
   label?: string;
   className?: string;
   containerClassName?: string;
@@ -14,6 +15,7 @@ interface NumericInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElem
 export default function NumericInput({
   value,
   onChange,
+  onValidityChange,
   label,
   className = "",
   containerClassName = "",
@@ -97,6 +99,7 @@ export default function NumericInput({
     const message = result.error || "";
     setError(message);
     e.currentTarget.setCustomValidity(message);
+    onValidityChange?.(e.currentTarget.validity.valid);
     if (!message && result.value !== undefined) {
       lastEmitted.current = result.value;
       onChange(result.value);

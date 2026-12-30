@@ -1,3 +1,5 @@
+import CashBalances from '../components/CashBalances';
+import RecentOperations from '../components/RecentOperations';
 import CashClosingDialog from '../components/CashClosingDialog';
 import { emptyMovement, emptyTransfer, useCashSubmission } from '../hooks/useCashSubmission';
 import { useCashSummary } from '../hooks/useCashSummary';
@@ -106,7 +108,6 @@ export default function CajaChica() {
     const [loadError, setLoadError] = useState('');
     const [isLoading, setIsLoading] = useState(true);
     const [showReports, setShowReports] = useState(false);
-    const [showBalances, setShowBalances] = useState(false);
     const [reportBusy, setReportBusy] = useState('');
     const [selectedMovement, setSelectedMovement] = useState<MovimientoCaja | null>(null);
     const [movementForAttachments, setMovementForAttachments] = useState<MovimientoCaja | null>(null);
@@ -121,7 +122,8 @@ export default function CajaChica() {
     const [cuentasBancarias, setCuentasBancarias] = useState<CuentaBancaria[]>([]);
     const [formData, setFormData] = useState(emptyMovement);
     const [transferData, setTransferData] = useState(emptyTransfer);
-    const { meta, summaryFailed, refreshSummary } = useCashSummary(selectedMonth, selectedYear);
+    const summary = useCashSummary(selectedMonth, selectedYear);
+    const { meta, refreshSummary } = summary;
 
     const itemsPerPage = 20;
 
@@ -535,35 +537,7 @@ export default function CajaChica() {
                 />
                 </div>
             </FilterBar>
-            {summaryFailed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-900">
-                <p>No se pudieron cargar los saldos de {formatMonthYear(selectedPeriod)}.</p>
-                <button type="button" className="ui-button ui-button-secondary" onClick={refreshSummary}>Reintentar</button>
-            </div>}
-            {meta === undefined && <p role="status" className="sr-only">Cargando saldos…</p>}
-            <button type="button" aria-expanded={showBalances} aria-controls="cash-balances" onClick={() => setShowBalances(open => !open)}
-                className="ui-button ui-button-secondary w-full justify-between sm:hidden">
-                Saldos de {formatMonthYear(selectedPeriod)}<span aria-hidden="true">{showBalances ? '−' : '+'}</span>
-            </button>
-            <div id="cash-balances" className={(showBalances ? 'grid' : 'hidden') + ' grid-cols-1 gap-3 sm:grid sm:grid-cols-2'} aria-label="Saldos por moneda" aria-busy={meta === undefined}>
-                {(['ARS', 'USD'] as Moneda[]).map(moneda => {
-                    const totals = meta?.totalesPorMoneda?.[moneda];
-                    const money = (amount: number | undefined) => amount === undefined ? '—' : formatCurrency(amount, moneda);
-                    return <section key={moneda} aria-label={`Caja ${moneda}`} className="ui-panel min-w-0 p-3 tabular-nums">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-sm font-semibold text-indigo-800">{moneda}</h2>
-                            <p className="text-xs text-gray-600">Saldo acumulado al cierre · {String(selectedMonth).padStart(2, '0')}/{selectedYear}: <strong className="text-gray-950">{money(totals?.balance)}</strong></p>
-                        </div>
-                        <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-sm min-[375px]:grid-cols-2 max-[374px]:[&>div]:flex max-[374px]:[&>div]:flex-wrap max-[374px]:[&>div]:justify-between">
-                            <div><dt className="text-xs text-gray-600">Efectivo: </dt><dd className="font-medium text-slate-900">{money(totals?.balanceCaja)}</dd></div>
-                            <div><dt className="text-xs text-gray-600">Banco: </dt><dd className="font-medium text-slate-900">{money(totals?.balanceBanco)}</dd></div>
-                            <div><dt className="text-xs text-gray-600">Ingresos del mes: </dt><dd className="font-medium text-slate-900">{money(totals?.totalIngresos)}</dd></div>
-                            <div><dt className="text-xs text-gray-600">Egresos del mes: </dt><dd className="font-medium text-slate-900">{money(totals?.totalEgresos)}</dd></div>
-                            <div><dt className="text-xs text-gray-600">Gastos con tarjeta del mes: </dt><dd className="font-medium text-slate-900">{money(totals?.gastosTarjeta)}</dd></div>
-                        </dl>
-                        <p className="mt-1 text-xs text-gray-600">Excedente de cobros sobre pagos a dueños · mes: <strong>{money(totals?.fondosEnCustodia)}</strong></p>
-                    </section>;
-                })}
-            </div>
+            <CashBalances {...summary} selectedPeriod={selectedPeriod} />
             </header>
 
             <details aria-labelledby="cash-closing-title" className="ui-panel group p-3">
@@ -866,6 +840,7 @@ export default function CajaChica() {
                         </div>
                         <form id="cash-movement-form" ref={formRef} onSubmit={handleCreate} className="modal-scroll flex-1 p-5 sm:p-6 space-y-4">
                             <FormError message={formError} />
+                            <RecentOperations endpoint="/cajachica/operaciones-recientes" label="Mis movimientos recientes" />
                             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-4">
                                 <div>
                                     <label htmlFor="cash-movement-type" className="block text-sm font-medium text-gray-700 mb-1">Tipo *</label>
@@ -923,7 +898,7 @@ export default function CajaChica() {
                                 <LocalizedFilePicker
                                     id="cash-movement-attachments"
                                     label="Comprobantes (opcional)"
-                                    accumulate
+                                    accumulate maxFiles={10}
                                     accept={ATTACHMENT_ACCEPT}
                                     formatsLabel={ATTACHMENT_FORMATS_LABEL}
                                     selectedFiles={formData.comprobantes}
@@ -994,7 +969,7 @@ export default function CajaChica() {
                                     <LocalizedFilePicker
                                         id="existing-cash-movement-attachments"
                                         label="Agregar comprobantes"
-                                        accumulate
+                                        accumulate maxFiles={10}
                                         accept={ATTACHMENT_ACCEPT}
                                         formatsLabel={ATTACHMENT_FORMATS_LABEL}
                                         selectedFiles={pendingAttachments}
@@ -1035,6 +1010,7 @@ export default function CajaChica() {
                         </div>
                         <form id="cash-transfer-form" onSubmit={handleTransfer} className="modal-scroll flex-1 space-y-4 p-5 sm:p-6">
                             <FormError message={formError} />
+                            <RecentOperations endpoint="/cajachica/operaciones-recientes?tipo=transferencia" label="Mis transferencias recientes" />
                             <div className="grid grid-cols-2 gap-4">
                                 <label className="text-sm font-medium text-gray-700">Fecha *<input required type="date" max={todayDateInput()} value={transferData.fecha} onChange={event => setTransferData({ ...transferData, fecha: event.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
                                 <label className="text-sm font-medium text-gray-700">Moneda *<AppSelect ariaLabel="Moneda de transferencia" value={transferData.moneda} onChange={value => setTransferData({ ...transferData, moneda: value as Moneda, cuentaOrigenId: '', cuentaDestinoId: '' })} options={[{ value: 'ARS', label: 'ARS — Pesos' }, { value: 'USD', label: 'USD — Dólares' }]} className="mt-1" /></label>

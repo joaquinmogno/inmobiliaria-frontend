@@ -3,7 +3,7 @@ server {
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
-    client_max_body_size 30m;
+    client_max_body_size 31m;
 
     gzip on;
     gzip_vary on;
@@ -17,7 +17,15 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; frame-src blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests" always;
 
+    location = /health/ready {
+        rewrite ^ /api/health/ready last;
+    }
+
     location /api/ {
+        # Up to ten 30 MiB receipts plus multipart headers. Keep file and
+        # field limits in the API and stream requests without buffering on disk.
+        client_max_body_size 301m;
+        proxy_request_buffering off;
         proxy_pass ${API_PROXY_PASS};
         proxy_http_version 1.1;
         proxy_ssl_server_name on;

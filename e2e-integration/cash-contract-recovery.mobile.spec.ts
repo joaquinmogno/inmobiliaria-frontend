@@ -50,6 +50,10 @@ test('Caja verifica la respuesta perdida después de recargar y permite un nuevo
   const results = await movements();
   expect(results).toHaveLength(1);
   expect(results[0].adjuntos).toHaveLength(1);
+  const recent = await (await page.request.get('/api/cajachica/operaciones-recientes')).json();
+  expect(recent[0]).toMatchObject({ concepto: concept, monto: '32100.5' });
+  expect(recent[0]).not.toHaveProperty('adjuntos');
+  expect(recent[0]).not.toHaveProperty('clave');
   await register();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(new Set(keys).size).toBe(2);
@@ -180,3 +184,37 @@ for (const failAt of [1, 3]) {
     expect(movements.data.filter((item: { contratoId: number }) => item.contratoId === contract.id)).toHaveLength(1);
   });
 }
+
+test('borrador automático y foto guardada se recuperan después de recargar a 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/contratos');
+  await button(page, 'Nuevo contrato').tap();
+  const address = 'Borrador móvil ' + Date.now();
+  const dialog = page.getByRole('dialog');
+  const created = page.waitForResponse(response => response.url().endsWith('/api/contratos/borradores') && response.request().method() === 'POST');
+  await dialog.locator('#contract-property-address').fill(address);
+  const response = await created;
+  expect(response.ok()).toBe(true);
+  const draft = await response.json();
+  expect(draft.datos.form.address).toBe(address);
+  await button(page, 'Siguiente · Condiciones').tap();
+  await dialog.locator('#contract-rent-amount').fill('385000,75');
+  await button(page, 'Siguiente · Archivos').tap();
+  await dialog.locator('input[capture="environment"]').setInputFiles({
+    name: 'foto.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV0sAAAAASUVORK5CYII=', 'base64')
+  });
+  await dialog.locator('#contract-main-file').setInputFiles(pdf('respaldo.pdf'));
+  await button(page, 'Guardar borrador').tap();
+  await expect(dialog.getByLabel('Documentos guardados en el borrador')).toContainText('foto.png');
+  await page.reload();
+  await page.getByRole('button', { name: /^Borradores/ }).tap();
+  await page.getByRole('button', { name: 'Continuar', exact: true }).first().tap();
+  await expect(dialog.locator('#contract-property-address')).toHaveValue(address);
+  await button(page, 'Paso 4 · Revisar').tap();
+  await expect(dialog.getByRole('region', { name: 'Revisión del contrato' })).toContainText('385.000,75');
+  await expect(dialog.getByText('Documentos (2)', { exact: true })).toBeVisible();
+  const result = await (await page.request.get('/api/contratos/borradores/' + draft.id)).json();
+  expect(result.datos.form.montoAlquiler).toBe('385000.75');
+  expect(result.adjuntos).toHaveLength(2);
+});

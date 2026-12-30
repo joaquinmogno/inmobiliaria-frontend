@@ -201,7 +201,11 @@ test('el resumen y la edición son utilizables en móvil con botones accesibles 
 
 for (const width of [320, 360, 390]) test('contexto de pago, reparto y saldos grandes sin desborde a ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 640 });
-    await openLiquidation(page, { ...sampleLiquidation(), estado: 'CONFIRMADA' });
+    const confirmed = { ...sampleLiquidation(), estado: 'CONFIRMADA', cuotas: [{
+        id: 49, monto: '10000.25', numeroCuota: 1, estado: 'PENDIENTE',
+        imputacionesPago: [], plan: { concepto: 'Pintura', _count: { cuotas: 2 } }
+    }] };
+    await openLiquidation(page, confirmed);
     const actions = page.getByTestId('liquidation-primary-actions');
     expect((await page.getByTestId('liquidation-fact-value').first().boundingBox())!.y).toBeLessThan((await actions.boundingBox())!.y);
     const balance = page.locator('dl').filter({ hasText: 'Neto a entregar' });
@@ -218,10 +222,25 @@ for (const width of [320, 360, 390]) test('contexto de pago, reparto y saldos gr
     await expect(apply).toHaveCount(0);
     await dialog.locator('#tenant-payment-amount').fill('125000,75');
     await apply.click();
-    await expect(dialog.locator('#rent-part')).toHaveValue('125000.75');
-    await dialog.locator('#rent-part').fill('110000.25');
+    const rent = dialog.locator('#rent-part');
+    await expect(rent).toHaveValue('125.000,75');
     const split = dialog.getByRole('region', { name: 'Distribución del cobro' });
+    await rent.fill('125000,755');
+    await expect(rent).toHaveAttribute('aria-invalid', 'true');
+    await expect(split).not.toContainText('125.000,75');
+    await apply.click();
+    await expect(rent).toHaveValue('125.000,75');
+    await rent.fill('110000,25');
+    await expect(rent).toHaveValue('110.000,25');
     await expect(split).toContainText('15.000,50');
+    const quota = dialog.getByLabel('Importe para cuota 1 de Pintura');
+    await quota.fill('10.000,26');
+    await expect(quota).toHaveAttribute('aria-invalid', 'true');
+    await expect(split).not.toContainText('15.000,50');
+    await quota.fill('10000,25');
+    await expect(split).toContainText('10.000,25');
+    await expect(split).toContainText('5.000,25');
+    await expect(apply).toHaveCount(0);
     await dialog.locator('#tenant-payment-observations').focus();
     await expect(context).toBeInViewport({ ratio: 1 });
     await dialog.getByRole('button', { name: 'Cancelar' }).click();

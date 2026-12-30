@@ -33,7 +33,7 @@ export default function ContractReview({ data, draft, principal, additional, edi
             <p>Vencimiento · Día {form.diaVencimiento}</p>
             {form.requiereActualizacion && <p>Próximo ajuste · {formatDate(form.updateDate)}</p>}
             <p>{form.administrado ? 'Administrado' : 'Sin administración'} · Honorarios {form.porcentajeHonorarios}%</p>
-            {Number(form.honorarioInicial) > 0 && <p>Honorario inicial · {form.monedaHonorarioInicial} {formatCurrencyWithCents(form.honorarioInicial, form.monedaHonorarioInicial)} · {form.honorarioInicialMetodoPago}</p>}
+            {Number(form.honorarioInicial) > 0 && <p>Honorario inicial · {form.monedaHonorarioInicial} {formatCurrencyWithCents(form.honorarioInicial, form.monedaHonorarioInicial)}{form.honorarioInicialMetodoPago && ' · ' + form.honorarioInicialMetodoPago}</p>}
             {form.serviciosGastos.map((item, index) => <p key={index}>{item.concepto} · {item.responsable}</p>)}
             <button type="button" className="ui-button ui-button-ghost" onClick={() => edit(1)}>Editar condiciones</button>
         </div>

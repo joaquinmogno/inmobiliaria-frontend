@@ -1,3 +1,4 @@
+import RecentOperations from './RecentOperations';
 import type { Liquidacion } from '../services/liquidaciones.service';
 import PaymentContext from './PaymentContext';
 import FinancialRetryNotice from './FinancialRetryNotice';
@@ -40,6 +41,14 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
     const sending = useRef(false);
     const [monto, setMonto] = useState("");
     const [rentAmount, setRentAmount] = useState('');
+    const [invalidAmounts, setInvalidAmounts] = useState<string[]>([]);
+    const [rentRevision, setRentRevision] = useState(0);
+    // NumericInput keeps the last valid value while an entry is incomplete.
+    // Do not present that old value as the current distribution.
+    const checkAmount = (field: string) => (valid: boolean) => setInvalidAmounts(current => {
+        if (valid) return current.includes(field) ? current.filter(item => item !== field) : current;
+        return current.includes(field) ? current : [...current, field];
+    });
     const [fechaPago, setFechaPago] = useState(() => todayDateInput());
     const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
     const [observaciones, setObservaciones] = useState("");
@@ -56,7 +65,8 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
     const rentCents = assigningRent ? Math.round(Number(rentAmount) * 100) : 0;
     const otherCents = Math.round(Number(monto) * 100) - rentCents - quotaCents;
     const canApplyAll = assigningRent && Number(monto) > 0 && Number(monto) <= rentBalance
-        && Number(monto) <= activeBalance && quotaCents === 0;
+        && Number(monto) <= activeBalance && quotaCents === 0
+        && invalidAmounts.every(field => field === 'rent');
 
     useEffect(() => {
         if (isOpen) {
@@ -65,6 +75,7 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
             setMonto(preferred?.saldo ? preferred.saldo.toString() : '');
             setRentAmount('');
             setQuotaAmounts({});
+            setInvalidAmounts([]);
         }
     }, [isOpen, moneda, suggestedAmount, currencyBalances]);
     useEffect(() => { if (isOpen && agreedMethod) setMetodoPago(agreedMethod); }, [isOpen, agreedMethod]);
@@ -157,6 +168,7 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
                                 <form id="tenant-payment-form" ref={formRef} onSubmit={handleSubmit} className="modal-scroll flex-1 space-y-4 p-4">
                                     <fieldset disabled={submitting} className="contents">
                                     <FinancialRetryNotice endpoint={operationEndpoint} scope={operationScope} disabled={submitting} onRetry={body => void savePayment(JSON.parse(body))} />
+                                    {!rentPeriods && !ownerCollection && <RecentOperations endpoint={'/liquidaciones/' + liquidacion.id + '/cobros-recientes'} label="Mis cobros de esta liquidación" />}
                                     <FormError message={formError} />
                                     {/* Amount Input */}
 	                                    <div className="ui-form-section">
@@ -172,6 +184,7 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
                                                         setMonto((availableCurrencies.find(balance => balance.moneda === nextCurrency)?.saldo || '').toString());
                                                         setCuentaBancariaId('');
                                                         setQuotaAmounts({});
+                                                        setInvalidAmounts([]);
                                                         setRentAmount('');
                                                     }}
                                                     options={availableCurrencies.map(balance => ({ value: balance.moneda, label: `${balance.moneda} — ${MONEDA_LABELS[balance.moneda]} · saldo ${formatCurrency(balance.saldo, balance.moneda)}` }))}
@@ -200,6 +213,8 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
                                         </label>
                                         <NumericInput
                                             id="tenant-payment-amount"
+                                            key={monedaPago}
+                                            onValidityChange={checkAmount('total')}
                                             required
                                             min="0.01"
                                             max={activeBalance}
@@ -213,8 +228,14 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
 
                                     {assigningRent && <div>
                                         <label htmlFor="rent-part" className="block text-sm font-semibold">Parte de este pago correspondiente al alquiler</label>
-                                        <input id="rent-part" type="number" inputMode="decimal" required min="0" max={Math.min(rentBalance, Number(monto) || 0)} step="0.01" value={rentAmount} onChange={event => setRentAmount(event.target.value)} className="ui-field mt-1" />
-                                        {canApplyAll && <button type="button" className="ui-button ui-button-secondary mt-2 w-full" onClick={() => setRentAmount(monto)}>Aplicar todo al alquiler</button>}
+                                        <NumericInput key={rentRevision} id="rent-part" required min="0" max={rentBalance}
+                                            value={rentAmount} onChange={value => setRentAmount(String(value))}
+                                            onValidityChange={checkAmount('rent')} className="ui-field mt-1" />
+                                        {canApplyAll && <button type="button" className="ui-button ui-button-secondary mt-2 w-full" onClick={() => {
+                                            setRentAmount(monto);
+                                            setRentRevision(value => value + 1);
+                                            checkAmount('rent')(true);
+                                        }}>Aplicar todo al alquiler</button>}
                                         <p className="mt-1 text-xs text-gray-600">Saldo de alquiler {formatCurrencyWithCents(rentBalance, moneda)}. Usá 0 si todo el cobro corresponde a otros conceptos.</p>
                                     </div>}
                                     {rentPeriods && <div aria-label="Distribución del abono de alquiler" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
@@ -273,11 +294,26 @@ export default function PaymentModal({ liquidacion, ownerCollection, operationEn
                                         <AppSelect id="tenant-payment-bank" required ariaLabel="Cuenta bancaria" value={cuentaBancariaId} onChange={setCuentaBancariaId} options={[{ value: '', label: 'Seleccionar cuenta' }, ...cuentas.filter(c => c.moneda === monedaPago).map(c => ({ value: String(c.id), label: `${c.banco} — ${c.nombre}` }))]} buttonClassName="border-transparent bg-gray-50 font-bold" />
                                     </div>}
 
-                                    {installments.length > 0 && monedaPago === moneda && <div className="rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-blue-950">Imputar a cuotas</p><p className="mt-1 text-xs text-blue-900">Indicá cuánto del cobro corresponde a cada cuota. El resto queda aplicado a los demás conceptos de la liquidación.</p><div className="mt-3 space-y-2">{installments.filter(cuota => cuota.saldo > 0).map(cuota => <label key={cuota.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 text-sm"><span>{cuota.concepto} · cuota {cuota.numeroCuota} · saldo {formatCurrencyWithCents(cuota.saldo, moneda)}</span><input type="number" inputMode="decimal" min="0" max={cuota.saldo} step="0.01" aria-label={`Importe para cuota ${cuota.numeroCuota} de ${cuota.concepto}`} value={quotaAmounts[cuota.id] || ''} onChange={event => setQuotaAmounts(current => ({ ...current, [cuota.id]: event.target.value }))} className="min-h-11 w-32 rounded-lg border border-gray-300 px-2 py-1 text-right" placeholder="0,00" /></label>)}</div></div>}
+                                    {installments.length > 0 && monedaPago === moneda && <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                                        <p className="font-bold text-blue-950">Imputar a cuotas</p>
+                                        <p className="mt-1 text-xs text-blue-900">Indicá cuánto del cobro corresponde a cada cuota. El resto queda aplicado a los demás conceptos de la liquidación.</p>
+                                        <div className="mt-3 space-y-2">
+                                            {installments.filter(cuota => cuota.saldo > 0).map(cuota => <div key={cuota.id}
+                                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 text-sm">
+                                                <label htmlFor={'quota-' + cuota.id}>{cuota.concepto} · cuota {cuota.numeroCuota} · saldo {formatCurrencyWithCents(cuota.saldo, moneda)}</label>
+                                                <NumericInput id={'quota-' + cuota.id} min="0" max={cuota.saldo}
+                                                    aria-label={`Importe para cuota ${cuota.numeroCuota} de ${cuota.concepto}`}
+                                                    value={quotaAmounts[cuota.id] || ''} onValidityChange={checkAmount(String(cuota.id))}
+                                                    onChange={value => setQuotaAmounts(current => ({ ...current, [cuota.id]: String(value) }))}
+                                                    className="ui-field text-right" placeholder="0,00" />
+                                            </div>)}
+                                        </div>
+                                    </div>}
 
                                     {rentBalance !== undefined && Number(monto) > 0 && <section aria-label="Distribución del cobro" aria-live="polite" className="rounded-xl bg-slate-50 p-3 text-sm tabular-nums">
                                         <h4 className="font-semibold">Distribución del cobro · {monedaPago}</h4>
-                                        {assigningRent && rentAmount === '' ? <p>Indicá cuánto corresponde al alquiler para ver el reparto.</p>
+                                        {invalidAmounts.length > 0 ? <p>Completá los importes válidos para ver el reparto.</p>
+                                            : assigningRent && rentAmount === '' ? <p>Indicá cuánto corresponde al alquiler para ver el reparto.</p>
                                             : otherCents < 0 || (assigningRent && Number(rentAmount) > rentBalance)
                                                 ? <p className="text-red-800">Revisá los importes. Superan el cobro o el saldo del alquiler.</p>
                                                 : <dl className="mt-2 space-y-1">

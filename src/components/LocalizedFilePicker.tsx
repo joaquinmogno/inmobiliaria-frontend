@@ -13,6 +13,7 @@ interface LocalizedFilePickerProps {
   onValidationError?: (message: string) => void;
   multiple?: boolean;
   accumulate?: boolean;
+  maxFiles?: number;
   required?: boolean;
   disabled?: boolean;
   className?: string;
@@ -49,6 +50,7 @@ export default function LocalizedFilePicker({
   onValidationError,
   multiple = false,
   accumulate = false,
+  maxFiles,
   required = false,
   disabled = false,
   className = '',
@@ -70,7 +72,13 @@ export default function LocalizedFilePicker({
       onValidationError?.(validationError);
       return null;
     }
-    onFilesSelected(multiple && (accumulate || fromCamera) ? [...selectedFiles, ...normalizedFiles] : normalizedFiles);
+    const nextFiles = multiple && (accumulate || fromCamera) ? [...selectedFiles, ...normalizedFiles] : normalizedFiles;
+    if (maxFiles && nextFiles.length > maxFiles) {
+      if (inputRef.current) inputRef.current.value = '';
+      onValidationError?.('Seleccioná hasta ' + maxFiles + ' archivos por carga.');
+      return null;
+    }
+    onFilesSelected(nextFiles);
     return normalizedFiles;
   };
 
@@ -118,7 +126,7 @@ export default function LocalizedFilePicker({
               : `${selectedFiles.length} archivos seleccionados`}
         </span>
         <span id={descriptionId} className="mt-1 text-xs text-gray-600">
-          Formatos permitidos: {formatsLabel}. Tamaño máximo: 30 MB por archivo.
+          Formatos permitidos: {formatsLabel}. Tamaño máximo de 30 MB por archivo.{maxFiles && ' Hasta ' + maxFiles + ' por carga.'}
         </span>
       </div>
       {photosAllowed && <>

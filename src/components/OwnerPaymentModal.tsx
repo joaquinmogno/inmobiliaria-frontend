@@ -1,3 +1,4 @@
+import RecentOperations from './RecentOperations';
 import type { Liquidacion } from '../services/liquidaciones.service';
 import PaymentContext from './PaymentContext';
 import FinancialRetryNotice from './FinancialRetryNotice';
@@ -148,6 +149,7 @@ export default function OwnerPaymentModal({ liquidacion, operationEndpoint, isOp
                                 <form id="owner-payment-form" onSubmit={handleSubmit} className="modal-scroll flex-1 p-4 space-y-4">
                                     <fieldset disabled={submitting} className="contents">
                                     <FinancialRetryNotice endpoint={operationEndpoint || '/liquidaciones/0/pagar-propietario'} disabled={submitting} onRetry={body => void savePayment(JSON.parse(body))} />
+                                    <RecentOperations endpoint={'/liquidaciones/' + liquidacion.id + '/entregas-recientes'} label="Mis entregas de esta liquidación" />
                                     {requiresBank && <div>
                                         <label htmlFor="owner-payment-bank" className="block text-xs font-semibold text-gray-600  mb-2">Cuenta desde donde se paga *</label>
                                         <AppSelect id="owner-payment-bank" required ariaLabel="Cuenta bancaria de origen" value={cuentaBancariaId} onChange={setCuentaBancariaId} options={[{ value: '', label: 'Seleccionar cuenta' }, ...cuentas.filter(c => c.moneda === monedaPago).map(c => ({ value: String(c.id), label: `${c.banco} — ${c.nombre}` }))]} buttonClassName="border-transparent bg-gray-50 font-bold" />

@@ -54,7 +54,7 @@ for (const kind of ['inquilino', 'propietario'] as const) {
     await amount.focus();
     await amount.fill(kind === 'inquilino' ? '10000,50' : '10000.50');
     await amount.press('Tab');
-    if (kind === 'inquilino') await dialog.getByLabel('Parte de este pago correspondiente al alquiler').fill('10000.50');
+    if (kind === 'inquilino') await dialog.getByLabel('Parte de este pago correspondiente al alquiler').fill('10.000,50');
     const endpoint = kind === 'inquilino' ? '/api/pagos' : `/api/liquidaciones/${liq.id}/pagar-propietario`;
     const keys: string[] = [];
     const bodies: string[] = [];
@@ -77,11 +77,19 @@ for (const kind of ['inquilino', 'propietario'] as const) {
     await submit.click();
     await expect.poll(() => keys.length).toBe(1);
     await arrived;
+    if (kind === 'inquilino') expect(JSON.parse(bodies[0])).toMatchObject({ monto: 10000.5, montoAlquiler: 10000.5 });
     await expect(dialog.getByRole('button', { name: 'Registrando…' })).toBeDisabled();
     await expect(amount).toBeDisabled();
     release!();
     await expect(dialog.getByRole('button', { name: 'Verificar envío pendiente' })).toBeVisible();
     expect(Number(kind === 'inquilino' ? (await amount.inputValue()).replaceAll('.', '').replace(',', '.') : await amount.inputValue())).toBe(10000.50);
+    // This lookup works even when there is no local pending operation on this device.
+    await dialog.getByText(kind === 'inquilino' ? 'Mis cobros de esta liquidación' : 'Mis entregas de esta liquidación').click();
+    const recent = dialog.locator('details[open]');
+    await expect(recent).toContainText('$10.000,50');
+    const postings = await api('/liquidaciones/' + liq.id + (kind === 'inquilino' ? '/cobros-recientes' : '/entregas-recientes'));
+    expect(postings).toHaveLength(1);
+    expect(Object.keys(postings[0]).sort()).toEqual(['anuladoEn', 'fecha', 'fechaCreacion', 'id', 'moneda', 'monto']);
     // Recovery also survives a full page reload and a newer liquidation version.
     await page.reload(); await opener.click();
     await expect(dialog.getByRole('button', { name: 'Verificar envío pendiente' })).toBeVisible();

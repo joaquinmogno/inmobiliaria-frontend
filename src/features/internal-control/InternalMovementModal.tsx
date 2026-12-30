@@ -124,7 +124,7 @@ export default function InternalMovementModal({ service = controlInternoService,
             </div>}
             <label className="block text-sm font-bold text-gray-800">Observaciones (opcional)<textarea rows={2} maxLength={2000} value={data.observaciones} onChange={event => change('observaciones', event.target.value)} className={internalInputClass} /></label>
             {!record && <>
-                <LocalizedFilePicker id="internal-receipts" errorMessage={fileError} label="Comprobantes (opcional)" accept=".pdf,.jpg,.jpeg,.png,.webp" formatsLabel="PDF, JPG, PNG o WEBP" multiple selectedFiles={files} onFilesSelected={next => { setFiles(next); setFileError(''); }} validateFile={internalFileValidation} onValidationError={setFileError} disabled={busy} />
+                <LocalizedFilePicker id="internal-receipts" errorMessage={fileError} label="Comprobantes (opcional)" accept=".pdf,.jpg,.jpeg,.png,.webp" formatsLabel="PDF, JPG, PNG o WEBP" multiple maxFiles={10} selectedFiles={files} onFilesSelected={next => { setFiles(next); setFileError(''); }} validateFile={internalFileValidation} onValidationError={setFileError} disabled={busy} />
                 {files.length > 0 && <ul className="space-y-1 text-sm text-gray-700">{files.map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{file.name}</span><button type="button" onClick={() => setFiles(current => current.filter((_, position) => position !== index))} className="min-h-[var(--ui-control-height)] shrink-0 px-2 font-bold text-red-800">Quitar</button></li>)}</ul>}
             </>}
             {record && <p className="text-xs text-gray-600">Podés agregar archivos desde «Comprobantes» en la planilla.</p>}
