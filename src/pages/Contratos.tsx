@@ -1,3 +1,4 @@
+import { useContractFiles } from '../components/PendingContractFiles';
 import { getStatusLabel } from '../utils/status';
 import LoadingState from '../components/LoadingState';
 import { formatDate, formatDateTime } from '../utils/date';
@@ -240,7 +241,11 @@ export default function Contratos() {
     }
   };
 
+  const createKey = useRef<string | null>(null);
+  const { enqueue, notices } = useContractFiles(user?.id);
+
   const handleCloseModal = () => {
+    createKey.current = null;
     setIsModalOpen(false);
     setEditingContract(null);
     setRenewingContract(null);
@@ -248,9 +253,8 @@ export default function Contratos() {
   };
 
   const handleSaveContract = async (data: any) => {
+    let contract: Contract;
     try {
-      setIsLoading(true);
-      let savedStatus = statusFilter;
 
       const formData = new FormData();
       formData.append('fechaInicio', data.startDate);
@@ -288,17 +292,7 @@ export default function Contratos() {
         // Update Logic
         formData.append('version', String(editingContract.version));
         if (data.telefonosPersonas?.length) formData.append('telefonosPersonas', JSON.stringify(data.telefonosPersonas));
-        const contract = await contractsService.update(editingContract.id, formData);
-        if (contract.estado !== 'PAPELERA') savedStatus = contract.estado;
-
-        // Upload additional files if any
-        if (data.additionalFiles && data.additionalFiles.length > 0) {
-          for (const file of data.additionalFiles) {
-            await contractsService.addAttachment(editingContract.id, file, undefined, data.tipoArchivosAdicionales);
-          }
-        }
-
-        toast.success("Contrato actualizado correctamente");
+        contract = await contractsService.update(editingContract.id, formData);
       } else {
         // Create Logic
         if (data.propiedadId) {
@@ -321,37 +315,27 @@ export default function Contratos() {
             formData.append('honorarioInicialCuentaBancariaId', data.honorarioInicialCuentaBancariaId);
         }
 
-        const contract = await contractsService.create(formData);
+        createKey.current ??= crypto.randomUUID();
+        contract = await contractsService.create(formData, createKey.current);
 
         if (data.borradorId) {
           setDrafts(current => current.filter(draft => draft.id !== data.borradorId));
           setActiveDraft(null);
         }
-
-        // Upload additional files
-        if (data.additionalFiles && data.additionalFiles.length > 0) {
-          for (const file of data.additionalFiles) {
-            await contractsService.addAttachment(contract.id, file, undefined, data.tipoArchivosAdicionales);
-          }
-        }
-
-        if (contract.estado !== 'PAPELERA') {
-          savedStatus = contract.estado;
-        }
-        toast.success("Contrato creado correctamente");
       }
-
-      updateStatusFilter(savedStatus);
-      setCurrentPage(1);
-      await refreshData(debouncedSearch, 1, undefined, savedStatus);
-      handleCloseModal();
-    } catch (error: any) {
-      console.error("Error al guardar el contrato:", error);
-      toast.error(error.message || "Hubo un error al guardar el contrato. Por favor, intente nuevamente.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo guardar el contrato.');
       throw error;
-    } finally {
-      setIsLoading(false);
     }
+
+    // Return success to the modal immediately. Uploading a document or
+    // refreshing the list must never trigger another contract submission.
+    const savedStatus = contract.estado !== 'PAPELERA' ? contract.estado : statusFilter;
+    toast.success(editingContract ? 'Contrato actualizado correctamente' : 'Contrato creado correctamente');
+    enqueue(contract.id, data.additionalFiles, data.tipoArchivosAdicionales);
+    updateStatusFilter(savedStatus);
+    setCurrentPage(1);
+    void refreshData(debouncedSearch, 1, undefined, savedStatus);
   };
 
   const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
@@ -513,6 +497,7 @@ export default function Contratos() {
 
   return (
     <div className="ui-page">
+      {notices}
       {preparingRenewal && <p role="status" className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-900">Cargando datos para la renovación…</p>}
       {openingContractId !== null && <p role="status" className="text-sm text-gray-600">Cargando contrato…</p>}
       {/* Header & Actions */}

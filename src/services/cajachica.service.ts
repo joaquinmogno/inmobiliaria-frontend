@@ -186,6 +186,9 @@ export const cajachicaService = {
     getSummary: async (mes: number, anio: number) =>
         api.get<CajaChicaSummary>('/cajachica/resumen', { params: { mes: String(mes), anio: String(anio) } }),
 
+    verify: (tipo: 'movimiento' | 'transferencia', key: string) =>
+        api.get<{ registrada: boolean }>('/cajachica/operacion', { params: { tipo }, headers: { 'Idempotency-Key': key }, cache: 'no-store' }),
+
     create: async (data: {
         tipo: 'INGRESO' | 'EGRESO';
         concepto: string;
@@ -197,7 +200,7 @@ export const cajachicaService = {
         cuentaBancariaId?: number;
         observaciones?: string;
         comprobantes?: File[];
-    }) => {
+    }, key: string) => {
         const formData = new FormData();
         formData.append('tipo', data.tipo);
         formData.append('concepto', data.concepto);
@@ -209,7 +212,7 @@ export const cajachicaService = {
         if (data.cuentaBancariaId) formData.append('cuentaBancariaId', String(data.cuentaBancariaId));
         if (data.observaciones) formData.append('observaciones', data.observaciones);
         data.comprobantes?.forEach(file => formData.append('comprobantes', file));
-        return api.post<MovimientoCaja>('/cajachica', formData);
+        return api.post<MovimientoCaja>('/cajachica', formData, { headers: { 'Idempotency-Key': key } });
     },
 
     adjuntarComprobantes: (movimientoId: number, comprobantes: File[]) => {
@@ -234,7 +237,7 @@ export const cajachicaService = {
         cuentaDestinoId: number;
         concepto: string;
         observaciones?: string;
-    }) => api.post('/cajachica/transferencias', data),
+    }, key: string) => api.post('/cajachica/transferencias', data, { headers: { 'Idempotency-Key': key } }),
     getCierres: () => api.get<CierreCaja[]>('/cajachica/cierres'),
     cerrarPeriodo: (data: { periodo: string; cuenta: CuentaCaja; cuentaBancariaId?: number; moneda: Moneda; saldoDeclarado: number; motivoDiferencia?: string }) => api.post('/cajachica/cierres', data),
     reabrirPeriodo: (id: number, motivo: string) => api.post<CierreCaja>(`/cajachica/cierres/${id}/reabrir`, { motivo })

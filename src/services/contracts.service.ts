@@ -215,8 +215,8 @@ export const contractsService = {
 
     search: async (search = '', page = 1) => contractsService.getAll({ search, page, limit: 25, status: 'ACTIVO' }),
 
-    create: async (data: FormData) => {
-        return api.post<Contract>('/contratos', data);
+    create: async (data: FormData, key: string) => {
+        return api.post<Contract>('/contratos', data, { headers: { 'Idempotency-Key': key } });
     },
 
     getDrafts: async () => api.get<ContractDraft[]>('/contratos/borradores'),
@@ -258,7 +258,8 @@ export const contractsService = {
         contractId: number,
         file: File,
         fileName?: string,
-        tipo: 'ADENDA' | 'ADJUNTO' = 'ADJUNTO'
+        tipo: 'ADENDA' | 'ADJUNTO' = 'ADJUNTO',
+        key?: string
     ) => {
         const formData = new FormData();
         formData.append('archivo', file);
@@ -266,7 +267,7 @@ export const contractsService = {
             formData.append('nombreArchivo', fileName);
         }
         formData.append('tipo', tipo);
-        return api.post(`/contratos/${contractId}/adjuntos`, formData);
+        return api.post(`/contratos/${contractId}/adjuntos`, formData, key ? { headers: { 'Idempotency-Key': key } } : undefined);
     },
 
     restore: async (id: number) => {

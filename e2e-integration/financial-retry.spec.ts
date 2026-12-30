@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 
 async function setup(page: Page, confirm = true) {
+  const { INTEGRATION_ADMIN_EMAIL: email, INTEGRATION_ADMIN_PASSWORD: password } = process.env;
+  if (!email || !password) throw new Error('Definí INTEGRATION_ADMIN_EMAIL e INTEGRATION_ADMIN_PASSWORD para la base de prueba.');
   await page.goto('/login');
-  await page.getByPlaceholder('ejemplo@correo.com').fill('admin.integration@example.com');
-  await page.getByPlaceholder('••••••••').fill('ProdTest!2026_Strong');
+  await page.getByPlaceholder('ejemplo@correo.com').fill(email);
+  await page.getByPlaceholder('••••••••').fill(password);
   const login = page.waitForResponse(r => r.url().endsWith('/api/auth/login'));
   await page.getByRole('button', { name: /Ingresar a mi cuenta/ }).click();
   const { csrfToken } = await (await login).json();
@@ -52,6 +54,7 @@ for (const kind of ['inquilino', 'propietario'] as const) {
     await amount.focus();
     await amount.fill(kind === 'inquilino' ? '10000,50' : '10000.50');
     await amount.press('Tab');
+    if (kind === 'inquilino') await dialog.getByLabel('Parte de este pago correspondiente al alquiler').fill('10000.50');
     const endpoint = kind === 'inquilino' ? '/api/pagos' : `/api/liquidaciones/${liq.id}/pagar-propietario`;
     const keys: string[] = [];
     const bodies: string[] = [];
@@ -97,7 +100,9 @@ for (const kind of ['inquilino', 'propietario'] as const) {
     const payments = kind === 'inquilino' ? detail.pagos : detail.historialPagosPropietario.filter((p: { tipo: string; estado: string }) => p.tipo === 'PAGO' && p.estado === 'VIGENTE');
     expect(payments).toHaveLength(1); expect(Number(payments[0].monto)).toBe(10000.50);
     // Once acknowledged, an intentional second identical payment uses a new key.
-    await opener.click(); await amount.focus(); await amount.fill(kind === 'inquilino' ? '10000,50' : '10000.50'); await amount.press('Tab'); await submit.click();
+    await opener.click(); await amount.focus(); await amount.fill(kind === 'inquilino' ? '10000,50' : '10000.50'); await amount.press('Tab');
+    if (kind === 'inquilino') await dialog.getByLabel('Parte de este pago correspondiente al alquiler').fill('10000.50');
+    await submit.click();
     await expect(dialog).toHaveCount(0); expect(keys).toHaveLength(attempts + 1); expect(keys[attempts]).not.toBe(keys[0]);
     detail = await api(`/liquidaciones/${liq.id}`);
     expect(kind === 'inquilino' ? detail.pagos.length : detail.historialPagosPropietario.filter((p: { tipo: string; estado: string }) => p.tipo === 'PAGO' && p.estado === 'VIGENTE').length).toBe(2);
